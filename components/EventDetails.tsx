@@ -3,6 +3,7 @@ import type { AppEvent } from '../types';
 import { categoryIcon, useI18n } from '../lib/i18n';
 import { buildICS, liveStatus, longDate, relativeLabel } from '../lib/dates';
 import { makeStoryImage, posterColor } from '../lib/visuals';
+import { eventJsonLd, setJsonLd } from '../lib/seo';
 import { splitArtists } from '../lib/text';
 import { db } from '../services/supabase';
 import { FALLBACK_IMAGE, priceLabel } from './EventCard';
@@ -23,7 +24,7 @@ interface Props {
 const AVATAR_COLORS = ['#ff3d7f', '#7c5cff', '#ffc94d', '#3ee08f', '#ff8a5b'];
 
 export function shareUrlFor(event: AppEvent) {
-  return `${window.location.origin}/e/${encodeURIComponent(event.id)}`;
+  return `${window.location.origin}/e/${encodeURIComponent(event.id)}?utm_source=share&utm_medium=social`;
 }
 
 function whatsappNumber(phone: string) {
@@ -74,6 +75,17 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
       setMaking(false);
     }
   };
+
+  // Google: structured Event data + a real title while the event is open
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = `${event.name} · ${event.venue}, ${event.city} — Ku Dalim Sonte?`;
+    setJsonLd('ld-event', eventJsonLd(event));
+    return () => {
+      document.title = prevTitle;
+      setJsonLd('ld-event', null);
+    };
+  }, [event.id]);
 
   useEffect(() => {
     db.track(event.id, 'view');

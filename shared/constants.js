@@ -73,3 +73,14 @@ export const CITY_COORDS = {
 
 // Rough bounding box around Albania (with a margin) — pins outside are rejected.
 export const MAP_BOUNDS = { minLat: 39.5, maxLat: 42.8, minLng: 18.9, maxLng: 21.2 };
+
+// URL slugs for city landing pages (/tirane, /durres …) — used for SEO.
+export const citySlug = (c) =>
+  String(c)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-');
+export const CITY_BY_SLUG = Object.fromEntries(CITIES.map((c) => [citySlug(c), c]));
+
+export const SITE_URL = 'https://dalimsonte.vercel.app';

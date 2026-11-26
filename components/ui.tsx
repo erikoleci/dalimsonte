@@ -159,8 +159,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode; 
         <p className="mt-2 max-w-xs text-night-muted">{sq ? 'Provo përsëri ose kthehu në faqen kryesore.' : 'Try again or go back home.'}</p>
         <button
           onClick={() => {
-            window.location.hash = '';
-            window.location.reload();
+            window.location.href = '/';
           }}
           className="btn-primary mt-6"
         >

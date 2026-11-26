@@ -11,6 +11,7 @@ import { HeroBackground } from './HeroBackground';
 const SurpriseModal = lazy(() => import('./Surprise').then((m) => ({ default: m.SurpriseModal })));
 const EventsMap = lazy(() => import('./Maps').then((m) => ({ default: m.EventsMap })));
 import { normalize, splitArtists } from '../lib/text';
+import { setMeta } from '../lib/seo';
 
 interface Props {
   events: AppEvent[];
@@ -22,6 +23,8 @@ interface Props {
   subscriptions: Set<string>;
   onToggleSubscription: (city: string) => void;
   onOpenCollection: (kind: 'venue' | 'artist', name: string) => void;
+  routeCity?: string;
+  onCityChange?: (city: string | null) => void;
 }
 
 const COASTAL = ['Sarandë', 'Ksamil', 'Dhërmi', 'Himarë', 'Vlorë', 'Durrës', 'Shëngjin'];
@@ -51,14 +54,35 @@ function sortEvents(list: AppEvent[]) {
   );
 }
 
-export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, onToggleSave, onPublish, subscriptions, onToggleSubscription, onOpenCollection }) => {
+export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, onToggleSave, onPublish, subscriptions, onToggleSubscription, onOpenCollection, routeCity, onCityChange }) => {
   const { t, lang } = useI18n();
   useNow(30000); // keeps "Fillon për…" countdowns live
   const summer = isSummerSeason();
   const cityOptions = summer ? [...COASTAL, ...CITIES.filter((c) => !COASTAL.includes(c))] : CITIES;
   const [dateFilter, setDateFilter] = useState<DateFilter>('tonight');
   const [customDate, setCustomDate] = useState('');
-  const [city, setCity] = useState(() => readPref('kudalim_city', ALL));
+  const [city, setCityState] = useState(() => routeCity || readPref('kudalim_city', ALL));
+  const setCity = (c: string) => {
+    setCityState(c);
+    onCityChange?.(c === ALL ? null : c);
+  };
+  // Opening /durres etc. (or going back to one) selects that city
+  useEffect(() => {
+    if (routeCity && routeCity !== city) setCityState(routeCity);
+  }, [routeCity]);
+
+  // SEO: each city page gets its own title/description
+  useEffect(() => {
+    if (routeCity) {
+      setMeta({
+        title: lang === 'sq' ? `Evente sonte në ${routeCity} — Ku Dalim Sonte?` : `Events tonight in ${routeCity} — Ku Dalim Sonte?`,
+        description:
+          lang === 'sq'
+            ? `Ku të dalësh sonte në ${routeCity}: festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.`
+            : `Where to go out tonight in ${routeCity}: parties, concerts, DJs and events posted by venues. Reserve with one WhatsApp message.`,
+      });
+    } else setMeta({});
+  }, [routeCity, lang]);
   const [vibe, setVibe] = useState(ALL);
   const [query, setQueryState] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [heroQuery, setHeroQuery] = useState('');
@@ -189,7 +213,9 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
           <h1 className="font-display text-[42px] font-extrabold leading-[0.98] tracking-tight text-white [text-wrap:balance] animate-fade-in-up sm:text-6xl md:text-[88px]">
             {t('hero.title1')}
             <br />
-            <span className="bg-gradient-to-r from-night-accent via-[#ff8a5b] to-night-accent2 bg-clip-text text-transparent">{t('hero.title2')}</span>
+            <span className="bg-gradient-to-r from-night-accent via-[#ff8a5b] to-night-accent2 bg-clip-text text-transparent">
+              {routeCity ? (lang === 'sq' ? `Ku dalim sonte në ${routeCity}?` : `Where to go tonight in ${routeCity}?`) : t('hero.title2')}
+            </span>
           </h1>
 
           <p className="mt-6 max-w-xl text-base leading-relaxed text-white/70 animate-fade-in-up [animation-delay:80ms] md:text-lg">{t('hero.sub')}</p>

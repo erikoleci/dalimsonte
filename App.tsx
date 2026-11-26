@@ -3,6 +3,7 @@ import type { AppEvent, AppNotification } from './types';
 import { db, readCachedEvents } from './services/supabase';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { addDays, tonightYMD } from './lib/dates';
+import { CITY_BY_SLUG, citySlug } from './shared/constants.js';
 import { Navbar, Footer } from './components/Navbar';
 import { HomeView } from './components/HomeView';
 import { EventCard } from './components/EventCard';
@@ -19,9 +20,12 @@ import { ErrorBoundary, Icon, Toasts } from './components/ui';
 type View = 'home' | 'saved' | 'venue' | 'admin' | 'collection' | 'poll';
 type Collection = { kind: 'venue' | 'artist'; name: string } | null;
 
-// Simple hash routing: #/te-ruajturat, #/publiko, #/admin, #/lokali/<emri>, #/artist/<emri>
-function routeFromHash(): { view: View; collection: Collection; pollId?: string } {
-  const h = window.location.hash.replace(/^#\/?/, '');
+// Real paths (indexable by Google): /tirane, /lokali/<emri>, /artist/<emri>,
+// /bashke/<id>, /publiko, /te-ruajturat, /admin. Old #/… links still work.
+type Route = { view: View; collection: Collection; pollId?: string; city?: string };
+
+function parseRoute(raw: string): Route {
+  const h = raw.replace(/^#?\/?/, '').replace(/\/+$/, '');
   const pm = /^bashke\/([A-Za-z0-9_-]{6,16})$/.exec(h);
   if (pm) return { view: 'poll', collection: null, pollId: pm[1] };
   const m = /^(lokali|artist)\/(.+)$/.exec(h);
@@ -35,9 +39,27 @@ function routeFromHash(): { view: View; collection: Collection; pollId?: string 
   if (h === 'saved' || h === 'te-ruajturat') return { view: 'saved', collection: null };
   if (h === 'publiko' || h === 'publish') return { view: 'venue', collection: null };
   if (h === 'admin') return { view: 'admin', collection: null };
+  const city = (CITY_BY_SLUG as Record<string, string>)[h];
+  if (city) return { view: 'home', collection: null, city };
   return { view: 'home', collection: null };
 }
-const HASH: Record<Exclude<View, 'collection' | 'poll'>, string> = { home: '', saved: '#/te-ruajturat', venue: '#/publiko', admin: '#/admin' };
+
+function currentRoute(): Route {
+  // Legacy hash links (#/admin, #/lokali/x) win, so old bookmarks keep working.
+  if (window.location.hash.startsWith('#/')) return parseRoute(window.location.hash);
+  return parseRoute(decodeURI(window.location.pathname));
+}
+
+const PATHS: Record<Exclude<View, 'collection' | 'poll'>, string> = { home: '/', saved: '/te-ruajturat', venue: '/publiko', admin: '/admin' };
+
+function go(path: string, keepQuery = false) {
+  const url = new URL(window.location.href);
+  url.pathname = path;
+  url.hash = '';
+  url.searchParams.delete('event');
+  if (!keepQuery) url.searchParams.delete('q');
+  window.history.pushState({}, '', url.toString());
+}
 
 function loadSet(key: string): Set<string> {
   try {
@@ -55,9 +77,11 @@ function saveSet(key: string, s: Set<string>) {
 
 function AppInner() {
   const { t } = useI18n();
-  const [view, setViewState] = useState<View>(() => routeFromHash().view);
-  const [collection, setCollection] = useState<Collection>(() => routeFromHash().collection);
-  const [pollId, setPollId] = useState<string | undefined>(() => routeFromHash().pollId);
+  const [initialRoute] = useState(currentRoute);
+  const [view, setViewState] = useState<View>(initialRoute.view);
+  const [collection, setCollection] = useState<Collection>(initialRoute.collection);
+  const [pollId, setPollId] = useState<string | undefined>(initialRoute.pollId);
+  const [routeCity, setRouteCity] = useState<string | undefined>(initialRoute.city);
   const [togetherSeed, setTogetherSeed] = useState<AppEvent | null>(null);
   const [goingIds, setGoingIds] = useState<Set<string>>(() => loadSet('kudalim_going'));
   const [cached] = useState(() => readCachedEvents());
@@ -81,19 +105,18 @@ function AppInner() {
     setSelected(null);
     setViewState(v);
     setCollection(null);
-    const url = new URL(window.location.href);
-    url.hash = HASH[v];
-    url.searchParams.delete('event');
-    window.history.pushState({}, '', url.toString());
+    setRouteCity(undefined);
+    go(PATHS[v]);
     window.scrollTo({ top: 0 });
   };
 
   useEffect(() => {
     const onPop = () => {
-      const route = routeFromHash();
+      const route = currentRoute();
       setViewState(route.view);
       setCollection(route.collection);
       setPollId(route.pollId);
+      setRouteCity(route.city);
       const id = new URLSearchParams(window.location.search).get('event');
       setSelected((cur) => (id ? cur : null));
     };
@@ -160,11 +183,7 @@ function AppInner() {
     setSelected(null);
     setCollection({ kind, name });
     setViewState('collection');
-    const url = new URL(window.location.href);
-    url.searchParams.delete('event');
-    url.searchParams.delete('q');
-    url.hash = `#/${kind === 'venue' ? 'lokali' : 'artist'}/${encodeURIComponent(name)}`;
-    window.history.pushState({}, '', url.toString());
+    go(`/${kind === 'venue' ? 'lokali' : 'artist'}/${encodeURIComponent(name)}`);
     window.scrollTo({ top: 0 });
   };
 
@@ -173,10 +192,7 @@ function AppInner() {
     setSelected(null);
     setPollId(id);
     setViewState('poll');
-    const url = new URL(window.location.href);
-    url.searchParams.delete('event');
-    url.hash = `#/bashke/${id}`;
-    window.history.pushState({}, '', url.toString());
+    go(`/bashke/${id}`);
     window.scrollTo({ top: 0 });
   };
 
@@ -205,6 +221,16 @@ function AppInner() {
         });
       }
     }
+  };
+
+  // City chosen on the home page -> /tirane etc. (replace, not push: no history spam)
+  const onCityChange = (city: string | null) => {
+    if (view !== 'home') return;
+    const url = new URL(window.location.href);
+    url.hash = '';
+    url.pathname = city ? `/${citySlug(city)}` : '/';
+    window.history.replaceState({}, '', url.toString());
+    setRouteCity(city || undefined);
   };
 
   // ---- Favorites / subscriptions ----
@@ -288,6 +314,8 @@ function AppInner() {
               subscriptions={subscriptions}
               onToggleSubscription={toggleSubscription}
               onOpenCollection={openCollection}
+              routeCity={routeCity}
+              onCityChange={onCityChange}
             />
           </>
         )}

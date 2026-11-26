@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useI18n } from '../lib/i18n';
 import { Icon } from './ui';
+import { CITIES, citySlug } from '../shared/constants.js';
 
 interface Props {
   savedCount: number;
@@ -77,6 +78,14 @@ export const Footer: React.FC<{ onPublish: () => void }> = ({ onPublish }) => {
   const { t } = useI18n();
   return (
     <footer className="border-t border-night-line">
+      <nav aria-label="Qytetet" className="mx-auto flex max-w-6xl flex-wrap gap-x-4 gap-y-2 px-5 pt-8 text-sm text-night-muted md:px-8">
+        <span className="font-semibold text-white/70">{t('footer.cities')}:</span>
+        {CITIES.map((c) => (
+          <a key={c} href={`/${citySlug(c)}`} className="hover:text-white">
+            {c}
+          </a>
+        ))}
+      </nav>
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-10 text-sm text-night-muted md:flex-row md:px-8">
         <div className="flex items-center gap-2.5">
           <img src="/logo.png" alt="" className="h-7 w-7" />

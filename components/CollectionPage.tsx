@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n';
 import { tonightYMD } from '../lib/dates';
 import { normalize, splitArtists } from '../lib/text';
 import { posterColor } from '../lib/visuals';
+import { setMeta } from '../lib/seo';
 import { EventCard, FALLBACK_IMAGE } from './EventCard';
 import { Icon } from './ui';
 
@@ -49,10 +50,14 @@ export const CollectionPage: React.FC<Props> = ({ kind, name, events, savedIds, 
 
   useEffect(() => {
     posterColor(cover).then(setAccent);
-    document.title = `${displayName} — Ku Dalim Sonte?`;
-    return () => {
-      document.title = 'Ku Dalim Sonte? — Evente, festa dhe koncerte sonte në Shqipëri';
-    };
+    setMeta({
+      title: `${displayName} — ${kind === 'venue' ? 'evente' : 'koncerte dhe evente'} | Ku Dalim Sonte?`,
+      description:
+        kind === 'venue'
+          ? `Eventet e ardhshme te ${displayName}${cities.length ? ` në ${cities.join(', ')}` : ''}: data, ora, çmimi dhe rezervim në WhatsApp.`
+          : `Ku del ${displayName}: të gjitha datat e ardhshme në Shqipëri, me lokalin, orën dhe çmimin.`,
+    });
+    return () => setMeta({ path: '/' });
   }, [cover, displayName]);
 
   const share = async () => {

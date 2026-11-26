@@ -29,13 +29,16 @@
     <meta property="og:locale" content="sq_AL" />
     <meta property="og:title" content="Ku Dalim Sonte? — Nata jote në Shqipëri" />
     <meta property="og:description" content="Evente, koncerte dhe festa sonte në qytetin tënd." />
-    <meta property="og:image" content="https://dalimsonte.vercel.app/icon-512.png" />
+    <meta property="og:image" content="https://dalimsonte.vercel.app/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta property="og:url" content="https://dalimsonte.vercel.app/" />
     <link rel="canonical" href="https://dalimsonte.vercel.app/" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Ku Dalim Sonte?" />
     <meta name="twitter:description" content="Evente, koncerte dhe festa sonte në qytetin tënd." />
+    <meta name="twitter:image" content="https://dalimsonte.vercel.app/og.jpg" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -44,9 +47,38 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@500;700;800&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Ku Dalim Sonte?",
+            "alternateName": ["Dalim Sonte", "KuDalimSonte"],
+            "url": "https://dalimsonte.vercel.app/",
+            "inLanguage": ["sq", "en"]
+          },
+          {
+            "@type": "Organization",
+            "name": "Ku Dalim Sonte?",
+            "url": "https://dalimsonte.vercel.app/",
+            "logo": "https://dalimsonte.vercel.app/icon-512.png"
+          }
+        ]
+      }
+    </script>
+    <!-- Vercel Web Analytics (free on Hobby; enable it in the Vercel dashboard → Analytics) -->
+    <script defer src="/_vercel/insights/script.js"></script>
   </head>
   <body>
-    <noscript>Ky aplikacion kërkon JavaScript. / This app requires JavaScript.</noscript>
+    <noscript>
+      <h1>Ku Dalim Sonte? — Evente sonte në Shqipëri</h1>
+      <p>Festa, koncerte dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.</p>
+      <p>
+        <a href="/tirane">Tiranë</a> · <a href="/durres">Durrës</a> · <a href="/vlore">Vlorë</a> · <a href="/sarande">Sarandë</a> ·
+        <a href="/ksamil">Ksamil</a> · <a href="/dhermi">Dhërmi</a> · <a href="/shkoder">Shkodër</a> · <a href="/korce">Korçë</a>
+      </p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>

@@ -30,9 +30,9 @@ const POLL_RE = /^[A-Za-z0-9_-]{6,16}$/;
 async function pollPreview(req, res) {
   const pollId = String(req.query?.poll || '');
   const origin = `https://${req.headers['x-forwarded-host'] || req.headers.host}`;
-  const appUrl = POLL_RE.test(pollId) ? `${origin}/#/bashke/${pollId}` : `${origin}/`;
+  const appUrl = POLL_RE.test(pollId) ? `${origin}/bashke/${pollId}` : `${origin}/`;
   let names = [];
-  let image = `${origin}/icon-512.png`;
+  let image = `${origin}/og.jpg`;
   let title = '🗳️ Ku dalim sonte? Voto!';
   if (POLL_RE.test(pollId)) {
     try {
@@ -87,7 +87,23 @@ export default async function handler(req, res) {
   const desc = event
     ? `${when}. ${String(event.description || '').slice(0, 140)}`
     : 'Evente, koncerte dhe festa sonte në qytetin tënd.';
-  const image = event?.image && /^https:\/\//.test(event.image) ? event.image : `${origin}/icon-512.png`;
+  const image = event?.image && /^https:\/\//.test(event.image) ? event.image : `${origin}/og.jpg`;
+  // schema.org Event for Google (escaped so it can't break out of the <script>)
+  const ld = event
+    ? JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Event',
+        name: event.name,
+        startDate: `${event.date}T${event.time || '22:00'}:00+01:00`,
+        eventStatus: 'https://schema.org/EventScheduled',
+        eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+        location: { '@type': 'Place', name: event.venue, address: { '@type': 'PostalAddress', addressLocality: event.city, addressCountry: 'AL' } },
+        image: event.image ? [event.image] : undefined,
+        description: String(event.description || '').slice(0, 300),
+        offers: { '@type': 'Offer', url: appUrl, availability: 'https://schema.org/InStock' },
+        organizer: { '@type': 'Organization', name: event.venue },
+      }).replace(/</g, '\\u003c')
+    : '';
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
@@ -107,6 +123,7 @@ export default async function handler(req, res) {
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${esc(image)}">
 <meta http-equiv="refresh" content="0; url=${esc(appUrl)}">
+${ld ? `<script type="application/ld+json">${ld}</script>` : ''}
 <link rel="canonical" href="${esc(appUrl)}">
 </head><body style="background:#07060d;color:#fff;font-family:sans-serif">
 <a href="${esc(appUrl)}" style="color:#ff3d7f">Hap eventin →</a>

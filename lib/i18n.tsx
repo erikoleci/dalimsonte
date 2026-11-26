@@ -211,6 +211,7 @@ const dict = {
   'venue.photoError': { sq: 'Fotot nuk u ngarkuan. Provo përsëri ose me foto më të vogla.', en: "Photos couldn't upload. Try again or use smaller photos." },
 
   // footer
+  'footer.cities': { sq: 'Evente sonte në', en: 'Events tonight in' },
   'footer.privacy': { sq: 'Privatësia', en: 'Privacy' },
   'footer.forVenues': { sq: 'Për lokalet', en: 'For venues' },
   'footer.made': { sq: 'Bërë me ❤️ në Shqipëri', en: 'Made with ❤️ in Albania' },
