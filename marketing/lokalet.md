@@ -13,11 +13,22 @@ Kontrollohen çdo ditë në 11:37 nga detyra e planifikuar. Shto lokale të reja
 | J'adore | instagram.com/jadore_tirana | – | Tiranë |
 | Amazonic Tirana | instagram.com/amazonic__tirana | +355693593333 | Arena Center |
 | Libraria Bar | instagram.com/librariabar | – | Rr. Pjetër Bogdani, Blloku |
+| Checkpoint Club | instagram.com/checkpointclub.al | – | Tiranë |
+| Folie Terrace | instagram.com/f.terrace | – | Tiranë |
+| Lollipop | linktr.ee/lollipopent | – | Tiranë |
+| Sky Club | instagram.com/skyclubtirane | – | Sky Tower, Tiranë |
+| Checkpoint Charlie | instagram.com/checkpointcharlie_tirane_ | – | Tiranë |
+| Hemingway | hemingway.al | – | Tiranë |
+| Radio Bar | instagram.com/radiobartirana | – | Blloku |
+| Nouvelle Vague | instagram.com/nouvellevague_tirana | – | Blloku |
+| Komiteti | facebook.com/komiteti.kafemuzeum | – | Tiranë |
+| ATY | instagram.com/atytepiramida | – | Piramida, Tiranë |
+| Tulla | instagram.com/tullaculture | – | Tiranë |
+| Xheko Imperial | instagram.com/xheko_imperial | – | Tiranë |
+| LIFT | instagram.com/lift_tirana | – | Tiranë |
+| Destil | instagram.com/destilcreativehub | – | Tiranë |
 
 ## Burime të përgjithshme
 - maxamini.com (shfaqjet në Tiranë)
 - kapodalim.com (Durrës, Vlorë)
 - letsgo.al, sphere.al (koncerte, festivale)
-
-## Për t'u shtuar (mungon linku i Instagram-it)
-Checkpoint Club, Folie Terrace, Lollipop, Discobox, Arena Club, Sky Club, Checkpoint Charlie, Hemingway, Radio Bar, Nouvelle Vague, Komiteti, ATY, Tulla, Xheko, LIFT, Destil.
