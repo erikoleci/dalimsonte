@@ -38,8 +38,7 @@ export const EventCard: React.FC<Props> = ({ event, saved, onOpen, onToggleSave,
       role="button"
       tabIndex={0}
       aria-label={`${event.name}, ${event.venue}`}
-      style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
-      className={`group relative aspect-[4/5] cursor-pointer overflow-hidden rounded-[28px] bg-night-card animate-fade-in-up transition duration-300 hover:-translate-y-1 active:scale-[0.985] ${
+      className={`group relative aspect-[4/5] cursor-pointer overflow-hidden rounded-[28px] bg-night-card [contain:content] active:opacity-90 ${
         event.isPromoted ? 'shadow-gold ring-1 ring-night-gold/50' : 'ring-1 ring-white/[0.06] hover:ring-white/20'
       }`}
     >
@@ -49,7 +48,7 @@ export const EventCard: React.FC<Props> = ({ event, saved, onOpen, onToggleSave,
         loading={index < 3 ? 'eager' : 'lazy'}
         decoding="async"
         onError={(e) => ((e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE)}
-        className="absolute inset-0 h-full w-full object-cover transition duration-[900ms] ease-out group-hover:scale-[1.06]"
+        className="absolute inset-0 h-full w-full object-cover"
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/10" />
 
@@ -86,7 +85,7 @@ export const EventCard: React.FC<Props> = ({ event, saved, onOpen, onToggleSave,
         aria-label={t('nav.saved')}
         aria-pressed={saved}
         key={saved ? 'on' : 'off'}
-        className={`${saved ? 'animate-pop' : ''} absolute right-3.5 top-3.5 flex h-10 w-10 items-center justify-center rounded-full backdrop-blur-md transition active:scale-90 ${
+        className={`${saved ? 'animate-pop' : ''} absolute right-3.5 top-3.5 flex h-10 w-10 items-center justify-center rounded-full transition active:scale-90 ${
           saved ? 'bg-night-accent text-white' : 'bg-black/35 text-white hover:bg-black/55'
         }`}
       >
@@ -99,22 +98,22 @@ export const EventCard: React.FC<Props> = ({ event, saved, onOpen, onToggleSave,
           <div className="mb-2 flex flex-wrap gap-1.5">
             <LiveBadge status={status} />
             {going >= 3 && (
-              <span className="rounded-full bg-night-accent/90 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
+              <span className="rounded-full bg-night-accent/90 px-2.5 py-1 text-[11px] font-bold text-white">
                 🙋 {going} {t('going.count')}
               </span>
             )}
             {hot && going < 3 && (
-              <span className="rounded-full bg-black/50 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
+              <span className="rounded-full bg-black/50 px-2.5 py-1 text-[11px] font-bold text-white">
                 🔥 {event.views} {t('trending.views')}
               </span>
             )}
           </div>
         )}
         <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-          <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
+          <span className="rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white">
             {categoryIcon(event.type)} {cat(event.type)}
           </span>
-          <span className="rounded-full bg-black/40 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
+          <span className="rounded-full bg-black/40 px-2.5 py-1 text-[11px] font-bold text-white">
             {priceLabel(event.price, t('card.free'))}
           </span>
         </div>

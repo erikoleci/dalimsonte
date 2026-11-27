@@ -5,7 +5,6 @@ import { useI18n } from '../lib/i18n';
 import { dateRange, isSummerSeason, relativeLabel, tonightYMD } from '../lib/dates';
 import { EventCard, EventCardSkeleton, FALLBACK_IMAGE as FALLBACK_IMG } from './EventCard';
 import { Icon, useNow } from './ui';
-import { StoriesBar } from './Stories';
 import { HeroBackground } from './HeroBackground';
 
 const SurpriseModal = lazy(() => import('./Surprise').then((m) => ({ default: m.SurpriseModal })));
@@ -137,23 +136,6 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
     return (sameCity.length ? sameCity : future).slice(0, 6);
   }, [filtered, events, city, tonight]);
 
-  // Stories: tonight's events (Premium first); if none, what's coming next.
-  const storyEvents = useMemo(() => {
-    const pool = events.filter((e) => (city === ALL || e.city === city) && e.date >= tonight);
-    const tonightList = pool.filter((e) => e.date === tonight);
-    const list = tonightList.length ? tonightList : pool;
-    return { list: sortEvents(list).slice(0, 15), isTonight: tonightList.length > 0 };
-  }, [events, city, tonight]);
-
-  const trending = useMemo(
-    () =>
-      events
-        .filter((e) => e.date >= tonight && (e.views || 0) >= 5)
-        .sort((a, b) => (b.views || 0) - (a.views || 0))
-        .slice(0, 8),
-    [events, tonight]
-  );
-
   // While searching: suggest artist / venue pages that match
   const suggestions = useMemo(() => {
     const q = normalize(query);
@@ -226,7 +208,7 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
               setQuery(heroQuery);
               scrollToFeed();
             }}
-            className="mt-7 flex max-w-xl items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.07] p-1.5 pl-4 backdrop-blur-xl animate-fade-in-up [animation-delay:110ms] focus-within:border-night-accent/60"
+            className="mt-7 flex max-w-xl items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.07] p-1.5 pl-4 animate-fade-in-up [animation-delay:110ms] focus-within:border-night-accent/60"
             role="search"
           >
             <Icon.Search className="h-5 w-5 shrink-0 text-white/60" />
@@ -269,19 +251,10 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
         </Suspense>
       )}
 
-      {/* ---------------- STORIES ---------------- */}
-      {!loading && (
-        <StoriesBar
-          events={storyEvents.list}
-          title={storyEvents.isTonight ? `${t('stories.title')}${city !== ALL ? ` · ${city}` : ''}` : t('stories.next')}
-          onOpenEvent={onOpen}
-        />
-      )}
-
       {/* ---------------- FEED ---------------- */}
       <section ref={feedRef} className="relative scroll-mt-16">
         {/* Sticky filters */}
-        <div className="sticky top-16 z-30 border-b border-night-line bg-night-bg/85 backdrop-blur-xl">
+        <div className="sticky top-16 z-30 border-b border-night-line bg-night-bg">
           <div className="mx-auto max-w-6xl space-y-2.5 px-5 py-3 md:px-8">
             <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:px-0">
               {dateChips.map((c) => (
@@ -496,29 +469,6 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
             </div>
           )}
 
-          {!searching && !loading && trending.length > 2 && (
-            <div className="mt-16">
-              <h3 className="mb-5 font-display text-xl font-bold text-white">🔥 {t('trending.title')}</h3>
-              <div className="no-scrollbar -mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-2 md:mx-0 md:px-0">
-                {trending.map((e, i) => (
-                  <button key={e.id} onClick={() => onOpen(e)} className="group relative aspect-[3/4] w-[200px] shrink-0 snap-start overflow-hidden rounded-3xl text-left ring-1 ring-white/10">
-                    <img src={e.image || FALLBACK_IMG} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent" />
-                    <span className="absolute left-3 top-3 font-display text-4xl font-extrabold text-white/90 drop-shadow-lg">{i + 1}</span>
-                    <div className="absolute inset-x-0 bottom-0 p-3.5">
-                      <div className="line-clamp-2 font-display text-base font-bold leading-tight text-white">{e.name}</div>
-                      <div className="mt-1 truncate text-xs text-white/70">
-                        {e.venue} · {relativeLabel(e.date, lang)}
-                      </div>
-                      <div className="mt-1.5 text-[11px] font-bold text-night-accent">
-                        🔥 {e.views} {t('trending.views')}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </section>
     </div>
