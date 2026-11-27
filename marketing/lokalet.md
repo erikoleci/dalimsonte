@@ -27,6 +27,7 @@ Kontrollohen çdo ditë në 11:37 nga detyra e planifikuar. Shto lokale të reja
 | Xheko Imperial | instagram.com/xheko_imperial | – | Tiranë |
 | LIFT | instagram.com/lift_tirana | – | Tiranë |
 | Destil | instagram.com/destilcreativehub | – | Tiranë |
+| Orange Club Sarandë (verë) | instagram.com/orange_club_sarande_albania | – | Sarandë |
 
 ## Burime të përgjithshme
 - maxamini.com (shfaqjet në Tiranë)
