@@ -307,15 +307,15 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
 
         <section className="mt-8">
           <h2 className="label">{t('details.about')}</h2>
-          <p className="whitespace-pre-wrap text-[17px] leading-relaxed text-white/85">{event.description}</p>
+          <p className="whitespace-pre-wrap text-[17px] leading-relaxed text-white/85">{(event.description || '').replace(/\n?\s*Burimi:.*$/gim, '').trim()}</p>
         </section>
 
-        {hasPin && (
+        {(
           <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="group mt-8 block overflow-hidden rounded-3xl border border-night-line bg-night-surface">
             {/* Google Maps embed — no API key needed */}
             <iframe
               title={`${event.venue} — Google Maps`}
-              src={`https://maps.google.com/maps?q=${event.lat},${event.lng}&z=16&hl=${lang}&output=embed`}
+              src={`https://maps.google.com/maps?q=${hasPin ? `${event.lat},${event.lng}` : encodeURIComponent(`${event.venue}, ${event.address || event.city}, Albania`)}&z=16&hl=${lang}&output=embed`}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
               className="pointer-events-none block h-48 w-full border-0"

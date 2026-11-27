@@ -7,8 +7,9 @@ import { CITY_BY_SLUG, citySlug } from './shared/constants.js';
 import { Navbar, Footer } from './components/Navbar';
 import { HomeView } from './components/HomeView';
 import { EventCard } from './components/EventCard';
+// Event page is bundled with the app so it opens instantly (no black loading screen).
+import { EventDetails } from './components/EventDetails';
 // Loaded on demand: most visitors never open the form or the admin panel.
-const EventDetails = lazy(() => import('./components/EventDetails').then((m) => ({ default: m.EventDetails })));
 const VenueForm = lazy(() => import('./components/VenueForm').then((m) => ({ default: m.VenueForm })));
 const TogetherBuilder = lazy(() => import('./components/Together').then((m) => ({ default: m.TogetherBuilder })));
 const PollPage = lazy(() => import('./components/Together').then((m) => ({ default: m.PollPage })));
@@ -369,7 +370,7 @@ function AppInner() {
 
       {view !== 'admin' && <Footer onPublish={() => setView('venue')} />}
 
-      <Suspense fallback={selected ? <div className="fixed inset-0 z-[90] bg-night-bg" /> : null}>
+      <Suspense fallback={null}>
         {selected && <EventDetails event={selected} saved={savedIds.has(selected.id)} onClose={closeEvent} onToggleSave={toggleSave} notify={notify} onOpenCollection={openCollection} going={goingIds.has(selected.id)} onToggleGoing={toggleGoing} onGoTogether={(e) => setTogetherSeed(e)} />}
         {togetherSeed && <TogetherBuilder seed={togetherSeed} events={events} onClose={() => setTogetherSeed(null)} onOpenPoll={openPoll} notify={notify} />}
         {(view === 'home' || view === 'saved' || view === 'collection') && !selected && !togetherSeed && <EventChatWidget position="right" events={events} onOpenEvent={openEvent} />}
