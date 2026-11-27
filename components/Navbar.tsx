@@ -32,7 +32,7 @@ export const Navbar: React.FC<Props> = ({ savedCount, view, onHome, onSaved, onP
     >
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 md:px-8">
         <button onClick={onHome} className="group flex shrink-0 items-center gap-2" aria-label="Ku Dalim Sonte? — home">
-          <img src="/logo.png" alt="" className="h-8 w-8 shrink-0 object-contain transition group-hover:scale-110 sm:h-9 sm:w-9" />
+          <img src="/logo-mark.png" alt="" width="36" height="36" className="h-9 w-9 shrink-0 object-contain sm:h-10 sm:w-10" />
           <span className="whitespace-nowrap font-display text-[15px] font-bold tracking-tight text-white sm:text-[17px]">
             Ku Dalim <span className="text-night-accent">Sonte?</span>
           </span>

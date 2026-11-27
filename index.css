@@ -5,7 +5,7 @@
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
-    color-scheme: dark;
+    color-scheme: dark only;
   }
   body {
     @apply bg-night-bg text-night-text font-sans antialiased;
