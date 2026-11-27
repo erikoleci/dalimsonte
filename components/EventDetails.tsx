@@ -331,12 +331,12 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
         )}
 
         <section className="mt-8 flex flex-col gap-2.5 rounded-3xl border border-night-line bg-night-surface p-5">
-          <div className="flex items-center justify-between">
+          {event.phone && <div className="flex items-center justify-between">
             <span className="text-night-muted">{t('details.contact')}</span>
             <a href={`tel:${event.phone.replace(/\s/g, '')}`} onClick={() => db.track(event.id, 'click')} className="font-semibold text-white hover:text-night-accent">
               {event.phone}
             </a>
-          </div>
+          </div>}
           {event.instagram && (
             <div className="flex items-center justify-between">
               <span className="text-night-muted">Instagram</span>
@@ -354,6 +354,13 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
 
       {/* Sticky reserve bar */}
       <div className="glass fixed inset-x-0 bottom-0 z-[95] border-x-0 border-b-0 px-4 pt-3 pb-safe">
+        {!event.phone ? (
+          <div className="mx-auto flex max-w-3xl items-center gap-3">
+            <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-white text-base font-bold text-night-bg transition active:scale-[0.98]">
+              <Icon.Pin className="h-5 w-5" /> {t('map.directions')}
+            </a>
+          </div>
+        ) : (
         <div className="mx-auto flex max-w-3xl items-center gap-3">
           <a
             href={`tel:${event.phone.replace(/\s/g, '')}`}
@@ -376,6 +383,7 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
             <Icon.WhatsApp /> {t('details.reserve')}
           </a>
         </div>
+        )}
       </div>
     </div>
   );

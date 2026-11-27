@@ -9,6 +9,21 @@ import { HomeView } from './components/HomeView';
 import { EventCard } from './components/EventCard';
 // Event page is bundled with the app so it opens instantly (no black loading screen).
 import { EventDetails } from './components/EventDetails';
+
+/** If one event page ever crashes, close it instead of leaving a black screen. */
+class SafeDetails extends React.Component<{ onError: () => void; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err: unknown) {
+    console.error(err);
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 // Loaded on demand: most visitors never open the form or the admin panel.
 const VenueForm = lazy(() => import('./components/VenueForm').then((m) => ({ default: m.VenueForm })));
 const TogetherBuilder = lazy(() => import('./components/Together').then((m) => ({ default: m.TogetherBuilder })));
@@ -371,7 +386,7 @@ function AppInner() {
       {view !== 'admin' && <Footer onPublish={() => setView('venue')} />}
 
       <Suspense fallback={null}>
-        {selected && <EventDetails event={selected} saved={savedIds.has(selected.id)} onClose={closeEvent} onToggleSave={toggleSave} notify={notify} onOpenCollection={openCollection} going={goingIds.has(selected.id)} onToggleGoing={toggleGoing} onGoTogether={(e) => setTogetherSeed(e)} />}
+        {selected && <SafeDetails key={selected.id} onError={closeEvent}><EventDetails event={selected} saved={savedIds.has(selected.id)} onClose={closeEvent} onToggleSave={toggleSave} notify={notify} onOpenCollection={openCollection} going={goingIds.has(selected.id)} onToggleGoing={toggleGoing} onGoTogether={(e) => setTogetherSeed(e)} /></SafeDetails>}
         {togetherSeed && <TogetherBuilder seed={togetherSeed} events={events} onClose={() => setTogetherSeed(null)} onOpenPoll={openPoll} notify={notify} />}
         {(view === 'home' || view === 'saved' || view === 'collection') && !selected && !togetherSeed && <EventChatWidget position="right" events={events} onOpenEvent={openEvent} />}
       </Suspense>

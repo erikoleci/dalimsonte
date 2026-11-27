@@ -17,6 +17,8 @@ const publicHeaders = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_
 function mapRow(e: any): AppEvent {
   return {
     ...e,
+    phone: e.phone || '',
+    description: e.description || '',
     time: e.time || undefined,
     instagram: e.instagram || undefined,
     artists: e.artists || undefined,
@@ -29,7 +31,7 @@ function mapRow(e: any): AppEvent {
 }
 
 // Last successful list, so returning visitors see events instantly.
-const CACHE_KEY = 'kudalim_events_cache_v1';
+const CACHE_KEY = 'kudalim_events_cache_v2';
 export function readCachedEvents(): AppEvent[] | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
