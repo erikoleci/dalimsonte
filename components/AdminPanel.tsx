@@ -9,7 +9,7 @@ import { Icon } from './ui';
 
 const LocationPicker = lazy(() => import('./Maps').then((m) => ({ default: m.LocationPicker })));
 
-type Tab = 'pending' | 'live' | 'past' | 'all';
+type Tab = 'pending' | 'live' | 'diamond' | 'past' | 'all';
 
 export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 'success' | 'info' | 'warning') => void }> = ({ onExit, notify }) => {
   const [authed, setAuthed] = useState(admin.isLoggedIn());
@@ -74,6 +74,7 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
     () => ({
       pending: events.filter((e) => e.status === 'pending').length,
       live: events.filter((e) => e.status === 'approved' && e.date >= today).length,
+      diamond: events.filter((e) => (e.isPromoted || e.wantsPromotion) && e.date >= today).length,
       past: events.filter((e) => e.date < today).length,
       all: events.length,
     }),
@@ -82,7 +83,7 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
 
   const list = useMemo(() => {
     const f = events.filter((e) =>
-      tab === 'pending' ? e.status === 'pending' : tab === 'live' ? e.status === 'approved' && e.date >= today : tab === 'past' ? e.date < today : true
+      tab === 'pending' ? e.status === 'pending' : tab === 'live' ? e.status === 'approved' && e.date >= today : tab === 'diamond' ? (e.isPromoted || e.wantsPromotion) && e.date >= today : tab === 'past' ? e.date < today : true
     );
     return [...f].sort((a, b) => (tab === 'past' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
   }, [events, tab, today]);
@@ -151,7 +152,7 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
       <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Në pritje" value={counts.pending} tone="text-amber-400" />
         <Stat label="Live" value={counts.live} tone="text-night-live" />
-        <Stat label="Kërkesa Premium" value={events.filter((e) => e.wantsPromotion && !e.isPromoted).length} tone="text-night-gold" />
+        <Stat label="Kërkesa Diamond" value={events.filter((e) => e.wantsPromotion && !e.isPromoted).length} tone="text-night-gold" />
         <Stat label="Shikime" value={totals.views.toLocaleString()} tone="text-night-accent2" />
         <Stat label="Klikime rezervimi" value={`${totals.clicks.toLocaleString()} · ${totals.conv}`} tone="text-night-accent" />
       </div>
@@ -182,6 +183,7 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
           [
             ['pending', 'Në pritje'],
             ['live', 'Live'],
+            ['diamond', '💎 Diamond'],
             ['past', 'Të kaluara'],
             ['all', 'Të gjitha'],
           ] as [Tab, string][]
@@ -209,8 +211,8 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
                   ) : (
                     <span className="rounded-full bg-night-live/15 px-2 py-0.5 text-[10px] font-bold uppercase text-night-live">Live</span>
                   )}
-                  {e.isPromoted && <span className="rounded-full bg-night-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase text-night-gold">★ Premium</span>}
-                  {e.wantsPromotion && !e.isPromoted && <span className="rounded-full border border-night-gold/40 px-2 py-0.5 text-[10px] font-bold uppercase text-night-gold">Kërkon Premium</span>}
+                  {e.isPromoted && <span className="rounded-full bg-night-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase text-night-gold">💎 Diamond · i pari</span>}
+                  {e.wantsPromotion && !e.isPromoted && <span className="rounded-full border border-night-gold/40 px-2 py-0.5 text-[10px] font-bold uppercase text-night-gold">Kërkon Diamond</span>}
                 </div>
                 <div className="mt-1 text-sm text-night-muted">
                   {e.artists && `🎤 ${e.artists} · `}{e.venue} · {e.city} · {e.date} {e.time || ''} · {e.price}
@@ -225,13 +227,13 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
                     <button onClick={() => run(() => admin.approve(e.id, false), 'Eventi u aprovua — tani është LIVE')} className="rounded-xl bg-night-live px-4 py-2 text-sm font-bold text-black">
                       Aprovo
                     </button>
-                    <button onClick={() => run(() => admin.approve(e.id, true), 'U aprovua si Premium ★')} className="rounded-xl bg-night-gold px-4 py-2 text-sm font-bold text-black">
-                      ★ Premium
+                    <button onClick={() => run(() => admin.approve(e.id, true), 'U aprovua si Diamond 💎 — del i pari')} className="rounded-xl bg-night-gold px-4 py-2 text-sm font-bold text-black">
+                      💎 Aprovo Diamond
                     </button>
                   </>
                 ) : (
-                  <button onClick={() => run(() => admin.setPromoted(e.id, !e.isPromoted), e.isPromoted ? 'Premium u hoq' : 'U bë Premium ★')} className="rounded-xl border border-night-gold/40 px-3 py-2 text-sm font-bold text-night-gold">
-                    {e.isPromoted ? 'Hiq ★' : '★'}
+                  <button onClick={() => run(() => admin.setPromoted(e.id, !e.isPromoted), e.isPromoted ? 'Diamond u hoq' : 'U bë Diamond 💎 — del i pari')} className={`rounded-xl px-4 py-2 text-sm font-bold ${e.isPromoted ? 'border border-night-gold/40 text-night-gold' : 'bg-night-gold text-black'}`}>
+                    {e.isPromoted ? 'Hiq Diamond' : '💎 Bëje Diamond'}
                   </button>
                 )}
                 <button onClick={() => setEditing(e)} className="rounded-xl border border-night-line px-3 py-2 text-sm text-white">

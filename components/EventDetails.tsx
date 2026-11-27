@@ -214,7 +214,7 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
             </span>
             {event.isPromoted && (
               <span className="rounded-full bg-gradient-to-r from-night-gold to-amber-500 px-3 py-1 text-xs font-extrabold uppercase text-black">
-                ★ {t('card.premium')}
+                💎 {t('card.premium')}
               </span>
             )}
           </div>

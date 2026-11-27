@@ -125,7 +125,7 @@ const dict = {
   'feed.notifyOn': { sq: 'Do të njoftohesh', en: "You'll be notified" },
 
   // card / details
-  'card.premium': { sq: 'Premium', en: 'Featured' },
+  'card.premium': { sq: 'Diamond', en: 'Featured' },
   'card.free': { sq: 'Falas', en: 'Free' },
   'details.about': { sq: 'Rreth eventit', en: 'About the event' },
   'details.date': { sq: 'Data', en: 'Date' },
@@ -178,9 +178,9 @@ const dict = {
   'venue.maxPhotos': { sq: 'Maksimumi 3 foto', en: 'Maximum 3 photos' },
   'venue.description': { sq: 'Përshkrimi', en: 'Description' },
   'venue.descPh': { sq: 'DJ, atmosfera, dress code, oferta…', en: 'DJ, atmosphere, dress code, offers…' },
-  'venue.premiumTitle': { sq: 'Bëje Premium', en: 'Make it Featured' },
+  'venue.premiumTitle': { sq: 'Bëje Diamond', en: 'Make it Featured' },
   'venue.premiumSub': {
-    sq: 'Shfaqet i pari, me shenjën Premium dhe merr deri në 3x më shumë rezervime.',
+    sq: 'Shfaqet i pari, me shenjën 💎 Diamond dhe merr deri në 3x më shumë rezervime.',
     en: 'Shown first, with a Featured badge — up to 3x more reservations.',
   },
   'venue.premiumPrice': { sq: '1000 LEK / event', en: '1000 LEK / event' },
@@ -200,7 +200,7 @@ const dict = {
     en: '"{name}" will go live as soon as we approve it.',
   },
   'venue.successPremium': {
-    sq: 'Kërkove Premium — na shkruaj në WhatsApp për pagesën dhe aktivizimin e menjëhershëm.',
+    sq: 'Kërkove Diamond — na shkruaj në WhatsApp për pagesën dhe aktivizimin e menjëhershëm.',
     en: "You requested Featured — message us on WhatsApp for payment and instant activation.",
   },
   'venue.adminContact': { sq: 'Kontakti ynë', en: 'Contact us' },

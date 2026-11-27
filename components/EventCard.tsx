@@ -72,7 +72,7 @@ export const EventCard: React.FC<Props> = ({ event, saved, onOpen, onToggleSave,
         )}
         {event.isPromoted && (
           <span className="rounded-full bg-gradient-to-r from-night-gold to-amber-500 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-black">
-            ★ {t('card.premium')}
+            💎 {t('card.premium')}
           </span>
         )}
       </div>

@@ -109,7 +109,7 @@ export const VenueForm: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
         <h1 className="font-display text-3xl font-bold text-white">{t('venue.successTitle')}</h1>
         <p className="mt-3 text-night-muted">{t('venue.successSub', { name: form.name })}</p>
         {form.wantsPromotion && (
-          <p className="mt-5 rounded-2xl border border-night-gold/30 bg-night-gold/10 p-4 text-sm text-night-gold">★ {t('venue.successPremium')}</p>
+          <p className="mt-5 rounded-2xl border border-night-gold/30 bg-night-gold/10 p-4 text-sm text-night-gold">💎 {t('venue.successPremium')}</p>
         )}
         <a
           href={`https://wa.me/${ADMIN_CONTACT.whatsapp}?text=${encodeURIComponent(`Përshëndetje! Sapo dërgova eventin "${form.name}" (${form.venue}).`)}`}
@@ -267,7 +267,7 @@ export const VenueForm: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
           <div className="flex items-start gap-4">
             <input type="checkbox" checked={form.wantsPromotion} onChange={(e) => set('wantsPromotion', e.target.checked)} className="mt-1 h-5 w-5 accent-[#ffc94d]" />
             <div>
-              <div className="font-display text-lg font-bold text-night-gold">★ {t('venue.premiumTitle')}</div>
+              <div className="font-display text-lg font-bold text-night-gold">💎 {t('venue.premiumTitle')}</div>
               <p className="mt-1 text-sm text-white/70">{t('venue.premiumSub')}</p>
               <p className="mt-2 text-sm font-bold text-night-gold">{t('venue.premiumPrice')}</p>
             </div>
