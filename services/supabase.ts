@@ -6,11 +6,16 @@ import type { AppEvent } from '../types';
 // through /api/* on the server.
 // We talk to Supabase's REST API with plain fetch instead of shipping the whole
 // supabase-js library (~110 KB gzipped less JavaScript → much faster first load).
-const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string) || 'https://ytfemeqepmffxckjeehg.supabase.co').replace(/\/+$/, '');
+// VITE_SELF_HOSTED=1 (serveri ynë): REST dhe fotot shërbehen nga e njëjta adresë si faqja.
+// Pa të (Vercel) gjithçka mbetet si më parë.
+const SELF_HOSTED = import.meta.env.VITE_SELF_HOSTED === '1';
+const SUPABASE_URL = SELF_HOSTED
+  ? window.location.origin
+  : ((import.meta.env.VITE_SUPABASE_URL as string) || 'https://ytfemeqepmffxckjeehg.supabase.co').replace(/\/+$/, '');
 const SUPABASE_KEY =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || 'sb_publishable_JhQVaiJFTKfWGUdVd_u7rw_Q91S5QcO';
 
-export const SUPABASE_PROJECT_REF = new URL(SUPABASE_URL).hostname.split('.')[0];
+export const SUPABASE_PROJECT_REF = SELF_HOSTED ? 'serveri' : new URL(SUPABASE_URL).hostname.split('.')[0];
 
 const publicHeaders = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
 

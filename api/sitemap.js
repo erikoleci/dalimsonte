@@ -2,8 +2,10 @@
 // Lists every page Google should know about: home, the city pages, every
 // upcoming approved event, every venue page and every artist page.
 // Rebuilt at most once an hour (CDN cache), so new events get found quickly.
-import { supabaseUrl } from './_lib/security.js';
-import { CITIES, SITE_URL, citySlug } from '../shared/constants.js';
+import { restBase } from './_lib/security.js';
+import { CITIES, SITE_URL as DEFAULT_SITE_URL, citySlug } from '../shared/constants.js';
+
+const SITE_URL = (process.env.SITE_URL || DEFAULT_SITE_URL).replace(/\/+$/, '');
 import { splitArtists } from '../shared/concierge-text.js';
 
 const ANON = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_KEY || 'sb_publishable_JhQVaiJFTKfWGUdVd_u7rw_Q91S5QcO';
@@ -15,7 +17,7 @@ export default async function handler(req, res) {
   let events = [];
   try {
     const r = await fetch(
-      `${supabaseUrl()}/rest/v1/events?select=id,venue,artists,date,created_at&status=eq.approved&date=gte.${today}&order=date.asc&limit=2000`,
+      `${restBase()}/events?select=id,venue,artists,date,created_at&status=eq.approved&date=gte.${today}&order=date.asc&limit=2000`,
       { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } }
     );
     const data = await r.json();

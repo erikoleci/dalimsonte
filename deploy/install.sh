@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Instalon Ku Dalim Sonte pranë POS-it në të njëjtin server (databazë e re, bosh).
+#   KUDALIM_DOMAIN=kudalim.domeni.com ADMIN_PASSWORD=... bash install.sh
+set -euo pipefail
+DIR=/opt/kudalim
+[ "$(id -u)" = 0 ] || { echo "Ekzekutojeni si root"; exit 1; }
+: "${KUDALIM_DOMAIN:?Jepni KUDALIM_DOMAIN}"
+command -v docker >/dev/null && command -v nginx >/dev/null || { echo "Mungon docker/nginx (instaloni më parë POS-in)."; exit 1; }
+
+echo "==> 1/5 Kodi"
+if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q; else git clone -q https://github.com/erikoleci/dalimsonte.git "$DIR"; fi
+cd "$DIR/deploy"
+
+echo "==> 2/5 Fjalëkalimet dhe çelësat (krijohen një herë, ruhen vetëm në server)"
+if [ ! -f .env ]; then
+  umask 077
+  rnd() { openssl rand -hex 32; }
+  b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  JWT_SECRET=$(rnd)
+  jwt() { local h p; h=$(printf '{"alg":"HS256","typ":"JWT"}' | b64); p=$(printf '{"role":"%s","iss":"kudalim"}' "$1" | b64); printf '%s.%s.%s' "$h" "$p" "$(printf '%s' "$h.$p" | openssl dgst -sha256 -hmac "$JWT_SECRET" -binary | b64)"; }
+  {
+    echo "KUDALIM_DOMAIN=$KUDALIM_DOMAIN"
+    echo "DB_ADMIN_PASSWORD=$(rnd)"
+    echo "AUTHENTICATOR_PASSWORD=$(rnd)"
+    echo "JWT_SECRET=$JWT_SECRET"
+    echo "SERVICE_JWT=$(jwt service_role)"
+    echo "ANON_JWT=$(jwt anon)"
+    echo "ADMIN_SESSION_SECRET=$(rnd)"
+    echo "ADMIN_PASSWORD=${ADMIN_PASSWORD:-}"
+  } > .env
+fi
+sed -i "s|^KUDALIM_DOMAIN=.*|KUDALIM_DOMAIN=$KUDALIM_DOMAIN|" .env
+[ -n "${ADMIN_PASSWORD:-}" ] && sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$ADMIN_PASSWORD|" .env
+
+echo "==> 3/5 Databaza, PostgREST dhe faqja (projekt Docker 'kudalim')"
+docker compose up -d --build
+for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:3003/healthz && break; sleep 2; done
+curl -fsS -o /dev/null "http://127.0.0.1:3003/rest/v1/events?select=id&limit=1" && echo "Faqja dhe databaza punojnë." || { echo "Nuk u ndez"; docker compose logs --tail 30; exit 1; }
+
+echo "==> 4/5 Nginx: vetëm një skedar i ri për $KUDALIM_DOMAIN"
+SITE=/etc/nginx/sites-available/kudalim
+if [ -f "$SITE" ] && grep -q "listen 443" "$SITE"; then echo "Konfigurimi me HTTPS ekziston, s'e mbishkruaj."
+else sed "s|__DOMAIN__|$KUDALIM_DOMAIN|" nginx-kudalim.conf > "$SITE"; ln -sf "$SITE" /etc/nginx/sites-enabled/kudalim; fi
+if nginx -t 2>/dev/null; then systemctl reload nginx; else echo "Gabim në nginx: e heq."; rm -f /etc/nginx/sites-enabled/kudalim; nginx -t; exit 1; fi
+
+echo "==> 5/5 HTTPS dhe kopja e natës"
+certbot --nginx -d "$KUDALIM_DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --redirect -q \
+  || echo "KUJDES: certifikata HTTPS nuk u mor."
+nginx -t 2>/dev/null && systemctl reload nginx
+install -m 755 backup.sh /usr/local/bin/kudalim-backup
+echo "27 3 * * * root /usr/local/bin/kudalim-backup >> /var/log/kudalim-backup.log 2>&1" > /etc/cron.d/kudalim-backup
+echo "Gati: https://$KUDALIM_DOMAIN"

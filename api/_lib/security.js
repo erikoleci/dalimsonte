@@ -188,13 +188,19 @@ export function supabaseServiceHeaders() {
 }
 
 export function supabaseUrl() {
-  return (process.env.VITE_SUPABASE_URL || 'https://ytfemeqepmffxckjeehg.supabase.co')
+  // PUBLIC_URL: adresa publike kur aplikacioni punon në serverin tonë (fotot ruhen aty)
+  return (process.env.PUBLIC_URL || process.env.VITE_SUPABASE_URL || 'https://ytfemeqepmffxckjeehg.supabase.co')
     .replace(/\/rest\/v1\/?$/, '')
     .replace(/\/+$/, '');
 }
 
+// REST_URL: PostgREST i brendshëm në serverin tonë; përndryshe REST i Supabase.
+export function restBase() {
+  return (process.env.REST_URL || `${supabaseUrl()}/rest/v1`).replace(/\/+$/, '');
+}
+
 export async function sb(path, options = {}) {
-  const res = await fetch(`${supabaseUrl()}/rest/v1/${path}`, {
+  const res = await fetch(`${restBase()}/${path}`, {
     ...options,
     headers: { ...supabaseServiceHeaders(), ...(options.headers || {}) },
   });

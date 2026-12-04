@@ -8,7 +8,7 @@
 //
 // Env vars: GEMINI_API_KEY (optional — without it the local brain answers)
 
-import { getClientIp, rateLimit, supabaseUrl } from './_lib/security.js';
+import { getClientIp, rateLimit, restBase } from './_lib/security.js';
 import { findEvents, localReply, tonightYMD, addDays, dayLabel } from '../shared/concierge.js';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -19,7 +19,7 @@ async function fetchUpcomingEvents() {
   try {
     const from = tonightYMD();
     const res = await fetch(
-      `${supabaseUrl()}/rest/v1/events?select=*&status=eq.approved&date=gte.${from}&order=date.asc&limit=200`,
+      `${restBase()}/events?select=*&status=eq.approved&date=gte.${from}&order=date.asc&limit=200`,
       { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
     );
     const data = await res.json();

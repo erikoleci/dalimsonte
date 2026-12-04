@@ -1,0 +1,175 @@
+// Serveri për hostim në VPS (në vend të Vercel + Supabase).
+// - shërben faqen e ndërtuar (dist/) me të njëjtat rregulla si vercel.json
+// - ekzekuton /api/*.js me të njëjtën formë (req, res) si Vercel
+// - /rest/v1/*  → PostgREST i brendshëm (vetëm lexim për publikun)
+// - /storage/v1/object/... → fotot e eventeve në disk
+// Nuk përdoret në Vercel: atje këto i bën vetë platforma.
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { rateLimit, getClientIp } from '../api/_lib/security.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = path.join(ROOT, 'dist');
+const API_DIR = path.join(ROOT, 'api');
+const UPLOADS = process.env.UPLOAD_DIR || path.join(ROOT, 'data', 'uploads');
+const REST_URL = (process.env.REST_URL || 'http://rest:3000').replace(/\/+$/, '');
+const PORT = Number(process.env.PORT || 3000);
+const BUCKET = 'event-images';
+const MAX_UPLOAD = 5 * 1024 * 1024; // si në Supabase: 5 MB
+const IMG_TYPES = { 'image/jpeg': ['jpg', 'jpeg'], 'image/png': ['png'], 'image/webp': ['webp'] };
+const NAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$/;
+const CITY_RE = /^\/(tirane|durres|vlore|sarande|ksamil|dhermi|himare|shkoder|korce|elbasan|fier|berat|pogradec|shengjin)\/?$/;
+const SPA_RE = /^\/(te-ruajturat|publiko|admin|lokali\/[^/]+|artist\/[^/]+|bashke\/[^/]+)\/?$/;
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self'; connect-src 'self'; frame-src https://challenges.cloudflare.com https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
+};
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml', '.woff2': 'font/woff2', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json',
+};
+
+// --- Vercel-style helpers on the response object ---
+function enhance(res) {
+  res.status = (c) => { res.statusCode = c; return res; };
+  res.json = (o) => { if (!res.getHeader('Content-Type')) res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify(o)); return res; };
+  res.send = (b) => {
+    if (b !== null && typeof b === 'object' && !Buffer.isBuffer(b)) return res.json(b);
+    if (!res.getHeader('Content-Type')) res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(b); return res;
+  };
+  return res;
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const tooBig = () => Object.assign(new Error('too big'), { code: 413 });
+    if (Number(req.headers['content-length'] || 0) > limit) { req.resume(); return reject(tooBig()); }
+    const chunks = []; let size = 0; let over = false;
+    req.on('data', (c) => { size += c.length; if (size > limit) over = true; else chunks.push(c); });
+    req.on('end', () => (over ? reject(tooBig()) : resolve(Buffer.concat(chunks))));
+    req.on('error', reject);
+  });
+}
+
+const handlers = new Map();
+async function loadHandler(name) {
+  if (!handlers.has(name)) {
+    const file = path.join(API_DIR, `${name}.js`);
+    handlers.set(name, fs.existsSync(file) ? (await import(pathToFileURL(file).href)).default : null);
+  }
+  return handlers.get(name);
+}
+
+async function runApi(name, req, res, url, extraQuery = {}) {
+  const handler = await loadHandler(name);
+  if (!handler) return res.status(404).json({ error: 'Not found' });
+  req.query = { ...Object.fromEntries(url.searchParams), ...extraQuery };
+  if (!['GET', 'HEAD'].includes(req.method)) {
+    let raw;
+    try { raw = await readBody(req, 1024 * 1024); } catch { res.setHeader('Connection', 'close'); return res.status(413).json({ error: 'Kërkesë shumë e madhe' }); }
+    const type = String(req.headers['content-type'] || '');
+    if (type.includes('application/json')) {
+      try { req.body = raw.length ? JSON.parse(raw.toString('utf8')) : {}; } catch { return res.status(400).json({ error: 'JSON i pavlefshëm' }); }
+    } else req.body = raw.toString('utf8');
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  await handler(req, res);
+}
+
+// Publiku lexon vetëm nga PostgREST (anon sheh vetëm eventet e aprovuara).
+async function proxyRest(req, res, url) {
+  if (!['GET', 'HEAD'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
+  const target = `${REST_URL}${url.pathname.replace(/^\/rest\/v1/, '')}${url.search}`;
+  const headers = { Accept: req.headers.accept || 'application/json' };
+  if (req.headers.prefer) headers.Prefer = String(req.headers.prefer);
+  const r = await fetch(target, { method: req.method, headers });
+  res.statusCode = r.status;
+  for (const h of ['content-type', 'content-range']) if (r.headers.get(h)) res.setHeader(h, r.headers.get(h));
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(Buffer.from(await r.arrayBuffer()));
+}
+
+async function uploadImage(req, res, name) {
+  if (!NAME_RE.test(name)) return res.status(400).json({ error: 'Emër i pavlefshëm' });
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const ext = name.split('.').pop();
+  if (!IMG_TYPES[type] || !IMG_TYPES[type].includes(ext)) return res.status(415).json({ error: 'Lejohen vetëm foto JPG, PNG, WEBP' });
+  const { allowed } = await rateLimit(`upload:${getClientIp(req)}`, { windowMs: 10 * 60 * 1000, max: 30 });
+  if (!allowed) return res.status(429).json({ error: 'Shumë ngarkime. Provo pas pak.' });
+  let buf;
+  try { buf = await readBody(req, MAX_UPLOAD); } catch (e) { res.setHeader('Connection', 'close'); return res.status(e.code === 413 ? 413 : 400).json({ error: 'Foto shumë e madhe (max 5 MB)' }); }
+  if (!buf.length) return res.status(400).json({ error: 'Foto bosh' });
+  await fsp.mkdir(path.join(UPLOADS, BUCKET), { recursive: true });
+  try {
+    await fsp.writeFile(path.join(UPLOADS, BUCKET, name), buf, { flag: 'wx' }); // asnjëherë mbishkrim
+  } catch (e) {
+    if (e.code === 'EEXIST') return res.status(409).json({ error: 'Ekziston' });
+    throw e;
+  }
+  res.status(200).json({ Key: `${BUCKET}/${name}` });
+}
+
+async function serveFile(res, file, cache) {
+  const st = await fsp.stat(file).catch(() => null);
+  if (!st || !st.isFile()) return false;
+  res.setHeader('Content-Type', MIME[path.extname(file).toLowerCase()] || 'application/octet-stream');
+  res.setHeader('Content-Length', st.size);
+  res.setHeader('Cache-Control', cache);
+  fs.createReadStream(file).pipe(res);
+  return true;
+}
+
+async function serveStatic(req, res, pathname) {
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch { return res.status(400).end(); }
+  const file = path.join(DIST, path.normalize(rel).replace(/^([/\\])+/, ''));
+  if (!file.startsWith(DIST)) return res.status(403).end();
+  const isAsset = pathname.startsWith('/assets/');
+  if (pathname !== '/' && (await serveFile(res, file, isAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'))) return;
+  if (pathname === '/' || CITY_RE.test(pathname) || SPA_RE.test(pathname) || !path.extname(pathname)) {
+    return serveFile(res, path.join(DIST, 'index.html'), 'no-cache');
+  }
+  res.status(404).send('Not found');
+}
+
+const server = http.createServer(async (req, res) => {
+  enhance(res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const p = url.pathname;
+    if (p === '/healthz') return res.status(200).json({ ok: true });
+    let m;
+    if ((m = /^\/api\/([a-z-]+)\/?$/.exec(p))) return await runApi(m[1], req, res, url);
+    if ((m = /^\/e\/([^/]+)$/.exec(p))) return await runApi('share', req, res, url, { id: decodeURIComponent(m[1]) });
+    if ((m = /^\/v\/([^/]+)$/.exec(p))) return await runApi('share', req, res, url, { poll: decodeURIComponent(m[1]) });
+    if (p === '/sitemap.xml') return await runApi('sitemap', req, res, url);
+    if (p.startsWith('/rest/v1/')) return await proxyRest(req, res, url);
+    if ((m = /^\/storage\/v1\/object\/event-images\/([^/]+)$/.exec(p)) && req.method === 'POST') return await uploadImage(req, res, m[1]);
+    if ((m = /^\/storage\/v1\/object\/public\/event-images\/([^/]+)$/.exec(p))) {
+      if (NAME_RE.test(m[1]) && (await serveFile(res, path.join(UPLOADS, BUCKET, m[1]), 'public, max-age=31536000, immutable'))) return;
+      return res.status(404).json({ error: 'Not found' });
+    }
+    if (!['GET', 'HEAD'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
+    return await serveStatic(req, res, p);
+  } catch (e) {
+    console.error(e);
+    if (!res.headersSent) res.status(500).json({ error: 'Gabim në server' });
+    else res.end();
+  }
+});
+
+server.listen(PORT, () => console.log(`Ku Dalim Sonte në portën ${PORT}`));
