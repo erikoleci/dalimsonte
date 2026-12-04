@@ -26,11 +26,14 @@ if [ ! -f .env ]; then
     echo "SERVICE_JWT=$(jwt service_role)"
     echo "ANON_JWT=$(jwt anon)"
     echo "ADMIN_SESSION_SECRET=$(rnd)"
-    echo "ADMIN_PASSWORD=${ADMIN_PASSWORD:-}"
   } > .env
 fi
 sed -i "s|^KUDALIM_DOMAIN=.*|KUDALIM_DOMAIN=$KUDALIM_DOMAIN|" .env
-[ -n "${ADMIN_PASSWORD:-}" ] && sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$ADMIN_PASSWORD|" .env
+if [ -n "${ADMIN_PASSWORD:-}" ]; then
+  # thonjëza të njëfishta: docker compose e lexon fjalë për fjalë (pa zëvendësime me $)
+  case "$ADMIN_PASSWORD" in *"'"*) echo "Fjalëkalimi i adminit s'mund të ketë thonjëzën '"; exit 1;; esac
+  { grep -v '^ADMIN_PASSWORD=' .env; printf "ADMIN_PASSWORD='%s'\n" "$ADMIN_PASSWORD"; } > .env.new && mv .env.new .env && chmod 600 .env
+fi
 
 echo "==> 3/5 Databaza, PostgREST dhe faqja (projekt Docker 'kudalim')"
 docker compose up -d --build
