@@ -32,7 +32,7 @@ function normalizeInstagram(v) {
  *   trustedImages: allow any https image URL (admin only)
  * @returns {{ row?: object, error?: string }}
  */
-export function validateEventInput(input = {}, { partial = false, trustedImages = false } = {}) {
+export function validateEventInput(input = {}, { partial = false, trustedImages = false, phoneOptional = false } = {}) {
   const row = {};
   const has = (k) => Object.prototype.hasOwnProperty.call(input, k);
   const need = (k) => !partial || has(k);
@@ -70,7 +70,9 @@ export function validateEventInput(input = {}, { partial = false, trustedImages 
   if (has('price') || !partial) {
     row.price = cleanString(input.price, LIMITS.price) || 'Falas';
   }
-  if (need('phone')) {
+  if (phoneOptional && !input.phone) {
+    row.phone = null;
+  } else if (need('phone')) {
     const phone = cleanString(input.phone, LIMITS.phone);
     if (!PHONE_RE.test(phone)) return { error: 'Numri i telefonit nuk është i saktë' };
     row.phone = phone;

@@ -49,7 +49,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Verifikimi anti-bot dështoi. Rifresko faqen dhe provo përsëri.' });
     }
 
-    const { row, error } = validateEventInput(event);
+    const { row, error } = validateEventInput(event, { phoneOptional: imported });
     if (error) return res.status(400).json({ error });
 
     const today = new Date().toISOString().slice(0, 10);
