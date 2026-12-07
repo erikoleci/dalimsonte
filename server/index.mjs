@@ -10,6 +10,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rateLimit, getClientIp } from '../api/_lib/security.js';
+import { CITY_BY_SLUG, SITE_URL as DEFAULT_SITE } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -132,6 +133,50 @@ async function serveFile(res, file, cache) {
   return true;
 }
 
+
+// SEO: titulli, përshkrimi dhe canonical i saktë që në HTML (para JavaScript-it),
+// që Google të mos i shohë faqet e qyteteve/lokaleve si kopje të faqes kryesore.
+const SITE = (process.env.SITE_URL || DEFAULT_SITE).replace(/\/+$/, '');
+let INDEX_HTML = null;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function metaFor(pathname) {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  let m;
+  if ((m = CITY_RE.exec(pathname))) {
+    const city = CITY_BY_SLUG[m[1]] || m[1];
+    return { path: `/${m[1]}`, title: `Evente sonte në ${city} — Ku Dalim Sonte?`,
+      description: `Ku të dalësh sonte në ${city}: festa, koncerte, DJ dhe evente nga lokalet. Rezervo me një mesazh në WhatsApp.` };
+  }
+  if ((m = /^\/(lokali|artist)\/([^/]+)$/.exec(clean))) {
+    let name; try { name = decodeURIComponent(m[2]); } catch { return null; }
+    if (!name || name.length > 80) return null;
+    return m[1] === 'lokali'
+      ? { path: clean, title: `${name} — evente | Ku Dalim Sonte?`, description: `Eventet e ardhshme te ${name}: data, ora, çmimi dhe rezervim në WhatsApp.` }
+      : { path: clean, title: `${name} — koncerte dhe evente | Ku Dalim Sonte?`, description: `Ku këndon ${name}: datat, lokalet dhe rezervimi për koncertet e ardhshme në Shqipëri.` };
+  }
+  if (/^\/(te-ruajturat|admin|bashke\/)/.test(clean)) return { path: clean, noindex: true };
+  return null;
+}
+async function pageHtml(pathname) {
+  const meta = metaFor(pathname);
+  if (!meta) return null;
+  if (INDEX_HTML === null) INDEX_HTML = await fsp.readFile(path.join(DIST, 'index.html'), 'utf8').catch(() => '');
+  if (!INDEX_HTML) return null;
+  const url = `${SITE}${meta.path}`;
+  let h = INDEX_HTML.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${esc(url)}" />`)
+    .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`);
+  if (meta.title) {
+    h = h.replace(/<title>[^<]*<\/title>/, `<title>${esc(meta.title)}</title>`)
+      .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${esc(meta.title)}" />`);
+  }
+  if (meta.description) {
+    h = h.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, `<meta name="description" content="${esc(meta.description)}" />`)
+      .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${esc(meta.description)}" />`);
+  }
+  if (meta.noindex) h = h.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
+  return h;
+}
+
 async function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return res.status(400).end(); }
@@ -140,6 +185,12 @@ async function serveStatic(req, res, pathname) {
   const isAsset = pathname.startsWith('/assets/');
   if (pathname !== '/' && (await serveFile(res, file, isAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'))) return;
   if (pathname === '/' || CITY_RE.test(pathname) || SPA_RE.test(pathname) || !path.extname(pathname)) {
+    const html = await pageHtml(pathname);
+    if (html) {
+      res.setHeader('Content-Type', MIME['.html']);
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.end(html);
+    }
     return serveFile(res, path.join(DIST, 'index.html'), 'no-cache');
   }
   res.status(404).send('Not found');
