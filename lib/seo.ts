@@ -53,7 +53,7 @@ export function setJsonLd(id: string, data: object | null) {
 
 /** schema.org Event — lets Google show the event in its event listings. */
 export function eventJsonLd(e: AppEvent) {
-  const start = `${e.date}T${e.time || '22:00'}:00+01:00`;
+  const start = e.time ? `${e.date}T${e.time}:00+01:00` : e.date;
   const priceNum = Number(String(e.price || '').replace(/[^\d.]/g, '')) || 0;
   return {
     '@context': 'https://schema.org',

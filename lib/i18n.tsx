@@ -130,7 +130,7 @@ const dict = {
   'details.about': { sq: 'Rreth eventit', en: 'About the event' },
   'details.date': { sq: 'Data', en: 'Date' },
   'details.time': { sq: 'Ora', en: 'Time' },
-  'details.timeDefault': { sq: 'Nga ora 22:00', en: 'From 22:00' },
+  'details.timeDefault': { sq: 'Pyet te lokali', en: 'Ask the venue' },
   'details.age': { sq: 'Mosha', en: 'Age' },
   'details.contact': { sq: 'Rezervime', en: 'Reservations' },
   'details.price': { sq: 'Hyrja', en: 'Entry' },
