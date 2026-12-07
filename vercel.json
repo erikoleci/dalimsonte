@@ -1,4 +1,17 @@
 {
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "dalimsonte.vercel.app"
+        }
+      ],
+      "destination": "https://dalimsonte.com/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/e/:id",
