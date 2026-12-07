@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instalon Ku Dalim Sonte pranë POS-it në të njëjtin server (databazë e re, bosh).
-#   KUDALIM_DOMAIN=kudalim.domeni.com ADMIN_PASSWORD=... bash install.sh
+#   KUDALIM_DOMAIN=dalimsonte.com ADMIN_PASSWORD=... bash install.sh
 set -euo pipefail
 DIR=/opt/kudalim
 [ "$(id -u)" = 0 ] || { echo "Ekzekutojeni si root"; exit 1; }
@@ -47,8 +47,10 @@ else sed "s|__DOMAIN__|$KUDALIM_DOMAIN|" nginx-kudalim.conf > "$SITE"; ln -sf "$
 if nginx -t 2>/dev/null; then systemctl reload nginx; else echo "Gabim në nginx: e heq."; rm -f /etc/nginx/sites-enabled/kudalim; nginx -t; exit 1; fi
 
 echo "==> 5/5 HTTPS dhe kopja e natës"
-certbot --nginx -d "$KUDALIM_DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --redirect -q \
-  || echo "KUJDES: certifikata HTTPS nuk u mor."
+CB="certbot --nginx --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --redirect -q"
+# me www nëse DNS-i i www tregon këtu; përndryshe vetëm domeni kryesor
+$CB -d "$KUDALIM_DOMAIN" -d "www.$KUDALIM_DOMAIN" 2>/dev/null || $CB -d "$KUDALIM_DOMAIN" \
+  || echo "KUJDES: certifikata HTTPS nuk u mor (kontrolloni që DNS-i tregon te ky server)."
 nginx -t 2>/dev/null && systemctl reload nginx
 install -m 755 backup.sh /usr/local/bin/kudalim-backup
 echo "27 3 * * * root /usr/local/bin/kudalim-backup >> /var/log/kudalim-backup.log 2>&1" > /etc/cron.d/kudalim-backup

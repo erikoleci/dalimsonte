@@ -83,4 +83,4 @@ export const citySlug = (c) =>
     .replace(/[^a-z0-9]+/g, '-');
 export const CITY_BY_SLUG = Object.fromEntries(CITIES.map((c) => [citySlug(c), c]));
 
-export const SITE_URL = 'https://dalimsonte.vercel.app';
+export const SITE_URL = 'https://dalimsonte.com';

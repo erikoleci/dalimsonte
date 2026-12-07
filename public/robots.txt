@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-Sitemap: https://dalimsonte.vercel.app/sitemap.xml
+Sitemap: https://dalimsonte.com/sitemap.xml
