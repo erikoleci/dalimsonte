@@ -43,7 +43,7 @@ curl -fsS -o /dev/null "http://127.0.0.1:3003/rest/v1/events?select=id&limit=1" 
 echo "==> 4/5 Nginx: vetëm një skedar i ri për $KUDALIM_DOMAIN"
 SITE=/etc/nginx/sites-available/kudalim
 if [ -f "$SITE" ] && grep -q "listen 443" "$SITE"; then echo "Konfigurimi me HTTPS ekziston, s'e mbishkruaj."
-else sed "s|__DOMAIN__|$KUDALIM_DOMAIN|" nginx-kudalim.conf > "$SITE"; ln -sf "$SITE" /etc/nginx/sites-enabled/kudalim; fi
+else sed "s|__DOMAIN__|$KUDALIM_DOMAIN|g" nginx-kudalim.conf > "$SITE"; ln -sf "$SITE" /etc/nginx/sites-enabled/kudalim; fi
 if nginx -t 2>/dev/null; then systemctl reload nginx; else echo "Gabim në nginx: e heq."; rm -f /etc/nginx/sites-enabled/kudalim; nginx -t; exit 1; fi
 
 echo "==> 5/5 HTTPS dhe kopja e natës"
