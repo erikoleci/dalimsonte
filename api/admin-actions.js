@@ -7,6 +7,9 @@ import {
   enforceRateLimit,
   getStoredPassword,
   hashPassword,
+  IMPORT_TOKEN_TTL_MS,
+  passwordVersion,
+  signAdminToken,
   requireAdmin,
   requirePost,
   sb,
@@ -76,6 +79,11 @@ export default async function handler(req, res) {
         const pollCutoff = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
         await sb(`polls?created_at=lt.${encodeURIComponent(pollCutoff)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }).catch(() => {});
         return res.status(200).json({ ok: true });
+      }
+
+      case 'issueImportToken': {
+        const pwv = passwordVersion(await getStoredPassword());
+        return res.status(200).json({ token: signAdminToken(pwv, IMPORT_TOKEN_TTL_MS, 'import') });
       }
 
       case 'changePassword': {

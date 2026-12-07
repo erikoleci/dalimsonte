@@ -16,6 +16,7 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+  const [importOn, setImportOn] = useState(admin.importEnabled());
   const [events, setEvents] = useState<AppEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<Tab>('pending');
@@ -136,6 +137,27 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
             🧹 Pastro të vjetrat
           </button>
           <button onClick={() => setShowPw(true)} className="chip">🔑 Fjalëkalimi</button>
+          <button
+            onClick={async () => {
+              if (importOn) {
+                admin.disableImport();
+                setImportOn(false);
+                notify('Importi automatik u çaktivizua në këtë browser', 'success');
+                return;
+              }
+              try {
+                await admin.enableImport();
+                setImportOn(true);
+                notify('Importi automatik u aktivizua në këtë browser për 90 ditë', 'success');
+              } catch (e) {
+                handleAuthError(e);
+              }
+            }}
+            className={`chip ${importOn ? 'chip-active' : ''}`}
+            title="Lejon detyrën e planifikuar të shtojë evente nga ky browser"
+          >
+            🤖 Importi automatik: {importOn ? 'PO' : 'JO'}
+          </button>
           <button
             onClick={() => {
               admin.logout();

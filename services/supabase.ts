@@ -253,6 +253,19 @@ export const admin = {
   update: (id: string, updates: Partial<AppEvent>) => callAdminApi('updateEvent', { id, updates }),
   remove: (id: string) => callAdminApi('deleteEvent', { id }),
   purgePast: () => callAdminApi('purgePastEvents'),
+  // Lejon detyrën automatike të shtojë evente nga ky browser (90 ditë).
+  enableImport: async () => {
+    const { token } = await callAdminApi<{ token: string }>('issueImportToken');
+    localStorage.setItem('kd_import_token', token);
+  },
+  disableImport: () => localStorage.removeItem('kd_import_token'),
+  importEnabled: () => {
+    try {
+      return !!localStorage.getItem('kd_import_token');
+    } catch {
+      return false;
+    }
+  },
   changePassword: (currentPassword: string, newPassword: string) =>
     callAdminApi('changePassword', { currentPassword, newPassword }),
 };

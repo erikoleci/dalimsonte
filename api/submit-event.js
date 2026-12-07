@@ -8,7 +8,7 @@
 // Env vars: service_role (or SUPABASE_SERVICE_ROLE_KEY), TURNSTILE_SECRET_KEY (optional but recommended)
 
 import crypto from 'crypto';
-import { enforceRateLimit, getClientIp, requirePost, sbWriteTolerant } from './_lib/security.js';
+import { enforceRateLimit, getClientIp, hasImportToken, requirePost, sbWriteTolerant } from './_lib/security.js';
 import { validateEventInput } from './_lib/events.js';
 
 async function verifyTurnstile(token, ip) {
@@ -30,7 +30,11 @@ async function verifyTurnstile(token, ip) {
 
 export default async function handler(req, res) {
   if (!requirePost(req, res)) return;
-  if (!(await enforceRateLimit(req, res, { windowMs: 60 * 60 * 1000, max: 5, bucket: 'submit-event' }))) return;
+  // Importi automatik i pronarit (token nga paneli i adminit): eventi del direkt LIVE.
+  const imported = await hasImportToken(req).catch(() => false);
+  if (imported) {
+    if (!(await enforceRateLimit(req, res, { windowMs: 60 * 60 * 1000, max: 120, bucket: 'import-event' }))) return;
+  } else if (!(await enforceRateLimit(req, res, { windowMs: 60 * 60 * 1000, max: 5, bucket: 'submit-event' }))) return;
 
   try {
     const { event = {}, captchaToken, acceptedTerms, honeypot } = req.body || {};
@@ -38,10 +42,10 @@ export default async function handler(req, res) {
     // Bots fill hidden fields; humans don't.
     if (honeypot) return res.status(200).json({ ok: true });
 
-    if (acceptedTerms !== true) {
+    if (!imported && acceptedTerms !== true) {
       return res.status(400).json({ error: 'Duhet të pranosh kushtet dhe politikën e privatësisë' });
     }
-    if (!(await verifyTurnstile(captchaToken, getClientIp(req)))) {
+    if (!imported && !(await verifyTurnstile(captchaToken, getClientIp(req)))) {
       return res.status(400).json({ error: 'Verifikimi anti-bot dështoi. Rifresko faqen dhe provo përsëri.' });
     }
 
@@ -57,9 +61,9 @@ export default async function handler(req, res) {
       id: crypto.randomUUID(),
       image: gallery[0] || null,
       gallery_urls: gallery,
-      status: 'pending',
+      status: imported ? 'approved' : 'pending',
       is_promoted: false,
-      wants_promotion: event.wantsPromotion === true,
+      wants_promotion: !imported && event.wantsPromotion === true,
     };
 
     await sbWriteTolerant('events', 'POST', insert);

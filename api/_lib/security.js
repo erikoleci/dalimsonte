@@ -137,10 +137,10 @@ function b64url(input) {
   return Buffer.from(input).toString('base64url');
 }
 
-export function signAdminToken(pwv, ttlMs = ADMIN_TOKEN_TTL_MS) {
+export function signAdminToken(pwv, ttlMs = ADMIN_TOKEN_TTL_MS, scope) {
   if (!SECRET) throw new Error('ADMIN_SESSION_SECRET is not set');
   if (SECRET.length < 32) console.warn('ADMIN_SESSION_SECRET is short — use at least 32 random characters');
-  const payload = JSON.stringify({ exp: Date.now() + ttlMs, pwv });
+  const payload = JSON.stringify(scope ? { exp: Date.now() + ttlMs, pwv, scope } : { exp: Date.now() + ttlMs, pwv });
   const body = b64url(payload);
   const sig = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
   return `${body}.${sig}`;
@@ -164,7 +164,7 @@ function decodeAdminToken(token) {
 export async function requireAdmin(req, res) {
   const token = req.headers['x-admin-token'];
   const data = decodeAdminToken(token);
-  if (!data) {
+  if (!data || data.scope) {
     res.status(401).json({ error: 'Nuk je i identifikuar si admin' });
     return false;
   }
@@ -174,6 +174,16 @@ export async function requireAdmin(req, res) {
     return false;
   }
   return true;
+}
+
+// Token importi (90 ditë): lejon vetëm shtimin e eventeve të aprovuara nga
+// detyra automatike në browser-in e pronarit. S'mund të përdoret si admin.
+// Anulohet kur ndryshon fjalëkalimi i adminit.
+export const IMPORT_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 90;
+export async function hasImportToken(req) {
+  const data = decodeAdminToken(req.headers['x-import-token']);
+  if (!data || data.scope !== 'import') return false;
+  return data.pwv === passwordVersion(await getStoredPassword());
 }
 
 // ---------------------------------------------------------------------------
