@@ -171,6 +171,8 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
         </div>
       </div>
 
+      <VisitorsPanel />
+
       <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Në pritje" value={counts.pending} tone="text-amber-400" />
         <Stat label="Live" value={counts.live} tone="text-night-live" />
@@ -413,3 +415,74 @@ const PasswordModal: React.FC<{ onClose: () => void; onDone: () => void }> = ({ 
     </Modal>
   );
 };
+
+
+/** Vizitorët e faqes (statistika private nga serveri ynë, pa cookies). */
+function VisitorsPanel() {
+  const [days, setDays] = useState(7);
+  const [data, setData] = useState<any>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    admin
+      .siteStats(days)
+      .then((d) => alive && (setData(d), setFailed(false)))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [days]);
+  if (failed) return null;
+  if (!data) return <div className="mb-8 h-40 animate-pulse rounded-3xl bg-night-surface" />;
+  const max = Math.max(1, ...data.series.map((d: any) => d.visitors));
+  const List = ({ title, rows }: { title: string; rows: [string, number][] }) => (
+    <div>
+      <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-night-muted">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-night-muted">Ende asgjë</p>
+      ) : (
+        rows.map(([k, n]) => (
+          <div key={k} className="flex justify-between gap-2 py-0.5 text-sm">
+            <span className="truncate text-white">{k}</span>
+            <span className="font-mono text-night-muted">{n}</span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+  return (
+    <div className="mb-8 rounded-3xl border border-night-line bg-night-surface p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="label !mb-0">📊 Vizitorët e faqes</h2>
+        <div className="flex gap-1">
+          {[1, 7, 30].map((d) => (
+            <button key={d} onClick={() => setDays(d)} className={`chip ${days === d ? 'chip-active' : ''}`}>
+              {d === 1 ? 'Sot' : `${d} ditë`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Vizitorë sot" value={data.today.visitors} tone="text-night-live" />
+        <Stat label="Faqe të hapura sot" value={data.today.views} tone="text-white" />
+        <Stat label={`Vizitorë (${days === 1 ? 'sot' : days + ' ditë'})`} value={data.total.visitors} tone="text-night-accent" />
+        <Stat label={`Faqe të hapura (${days === 1 ? 'sot' : days + ' ditë'})`} value={data.total.views} tone="text-night-accent2" />
+      </div>
+      {data.series.length > 1 && (
+        <div className="mb-5 flex h-24 items-end gap-1">
+          {data.series.map((d: any) => (
+            <div key={d.day} className="group relative flex-1" title={`${d.day}: ${d.visitors} vizitorë, ${d.views} faqe`}>
+              <div className="rounded-t bg-gradient-to-t from-night-accent2 to-night-accent" style={{ height: `${Math.max(4, (d.visitors / max) * 96)}px` }} />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="grid gap-5 md:grid-cols-3">
+        <List title="Nga vijnë" rows={data.sources} />
+        <List title="Faqet më të hapura" rows={data.pages} />
+        <List title="Pajisja" rows={data.devices} />
+      </div>
+      <p className="mt-4 text-xs text-night-muted">Numërohen vetëm njerëzit (jo robotët e Google-it). Pa cookies.</p>
+    </div>
+  );
+}

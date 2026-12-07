@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { rateLimit, getClientIp } from '../api/_lib/security.js';
+import { rateLimit, getClientIp, requireAdmin } from '../api/_lib/security.js';
+import { initStats, recordView, statsSummary } from './stats.mjs';
 import { CITY_BY_SLUG, SITE_URL as DEFAULT_SITE } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -244,6 +245,7 @@ async function serveStatic(req, res, pathname) {
   const isAsset = pathname.startsWith('/assets/');
   if (pathname !== '/' && (await serveFile(res, file, isAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'))) return;
   if (pathname === '/' || CITY_RE.test(pathname) || SPA_RE.test(pathname) || !path.extname(pathname)) {
+    try { recordView(req, new URL(req.url, 'http://x'), getClientIp(req)); } catch {}
     const html = await pageHtml(pathname);
     if (html) {
       res.setHeader('Content-Type', MIME['.html']);
@@ -263,6 +265,10 @@ const server = http.createServer(async (req, res) => {
     const p = url.pathname;
     if (p === '/healthz') return res.status(200).json({ ok: true });
     let m;
+    if (p === '/api/site-stats') {
+      if (!(await requireAdmin(req, res))) return;
+      return res.status(200).json(statsSummary(Number(url.searchParams.get('days')) || 30));
+    }
     if ((m = /^\/api\/([a-z-]+)\/?$/.exec(p))) return await runApi(m[1], req, res, url);
     if ((m = /^\/e\/([^/]+)$/.exec(p))) return await runApi('share', req, res, url, { id: decodeURIComponent(m[1]) });
     if ((m = /^\/v\/([^/]+)$/.exec(p))) return await runApi('share', req, res, url, { poll: decodeURIComponent(m[1]) });
@@ -282,4 +288,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+initStats(UPLOADS);
 server.listen(PORT, () => console.log(`Ku Dalim Sonte në portën ${PORT}`));

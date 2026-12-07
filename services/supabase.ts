@@ -259,6 +259,11 @@ export const admin = {
     localStorage.setItem('kd_import_token', token);
   },
   disableImport: () => localStorage.removeItem('kd_import_token'),
+  siteStats: async (days = 30) => {
+    const res = await fetch(`/api/site-stats?days=${days}`, { headers: { 'x-admin-token': tokenStore.get() } });
+    if (!res.ok) throw new Error('Statistikat s’u ngarkuan');
+    return res.json();
+  },
   importEnabled: () => {
     try {
       return !!localStorage.getItem('kd_import_token');
