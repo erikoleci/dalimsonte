@@ -142,9 +142,10 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function metaFor(pathname) {
   const clean = pathname.replace(/\/+$/, '') || '/';
   let m;
+  if (clean === '/') return { path: '/', events: {} };
   if ((m = CITY_RE.exec(pathname))) {
     const city = CITY_BY_SLUG[m[1]] || m[1];
-    return { path: `/${m[1]}`, title: `Evente sonte në ${city} — Ku Dalim Sonte?`,
+    return { path: `/${m[1]}`, events: { city }, title: `Evente sonte në ${city} — Ku Dalim Sonte?`,
       description: `Ku të dalësh sonte në ${city}: festa, koncerte, DJ dhe evente nga lokalet. Rezervo me një mesazh në WhatsApp.` };
   }
   if ((m = /^\/(lokali|artist)\/([^/]+)$/.exec(clean))) {
@@ -157,6 +158,59 @@ function metaFor(pathname) {
   if (/^\/(te-ruajturat|admin|bashke\/)/.test(clean)) return { path: clean, noindex: true };
   return null;
 }
+
+// Lista e eventeve të ardhshme direkt në HTML (para JavaScript-it), që Google
+// t'i lexojë menjëherë. React e zëvendëson këtë përmbajtje kur ngarkohet faqja.
+const SSR_CACHE = new Map();
+async function upcomingEvents(city) {
+  const key = city || '*';
+  const hit = SSR_CACHE.get(key);
+  if (hit && Date.now() - hit.t < 60_000) return hit.rows;
+  const today = new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
+  const q = `select=id,name,venue,city,date,time,artists,image,description,address&date=gte.${today}&order=date.asc,time.asc&limit=60` + (city ? `&city=eq.${encodeURIComponent(city)}` : '');
+  let rows = [];
+  try {
+    const r = await fetch(`${REST_URL}/events?${q}`, { headers: { Accept: 'application/json' } });
+    if (r.ok) rows = await r.json();
+  } catch {}
+  SSR_CACHE.set(key, { t: Date.now(), rows });
+  return rows;
+}
+const MONTHS = ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'kor', 'gus', 'sht', 'tet', 'nën', 'dhj'];
+function ssrBlock(rows, city) {
+  const where = city ? ` në ${city}` : ' në Shqipëri';
+  const items = rows.map((e) => {
+    const [y, mo, d] = String(e.date).split('-');
+    const when = `${Number(d)} ${MONTHS[Number(mo) - 1] || ''}${e.time ? ' · ' + String(e.time).slice(0, 5) : ''}`;
+    return `<li><a href="/e/${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${esc(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + esc(e.artists) : ''}</li>`;
+  }).join('');
+  return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
+<h1>Ku Dalim Sonte? — Evente sonte${esc(where)}</h1>
+<p>Festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.</p>
+${items ? `<h2>Eventet e ardhshme${esc(where)}</h2><ul>${items}</ul>` : ''}
+<p><a href="/publiko">Ke lokal? Publiko eventin falas</a></p>
+</main>`;
+}
+function eventsJsonLd(rows) {
+  if (!rows.length) return '';
+  const list = {
+    '@context': 'https://schema.org', '@type': 'ItemList',
+    itemListElement: rows.slice(0, 30).map((e, i) => ({
+      '@type': 'ListItem', position: i + 1,
+      item: {
+        '@type': 'Event', name: e.name, url: `${SITE}/e/${encodeURIComponent(e.id)}`,
+        startDate: e.time ? `${e.date}T${String(e.time).slice(0, 5)}:00+01:00` : e.date,
+        eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+        location: { '@type': 'Place', name: e.venue, address: { '@type': 'PostalAddress', streetAddress: e.address || e.city, addressLocality: e.city, addressCountry: 'AL' } },
+        ...(e.image ? { image: [e.image] } : {}),
+        ...(e.description ? { description: e.description } : {}),
+        ...(e.artists ? { performer: String(e.artists).split(',').map((n) => ({ '@type': 'PerformingGroup', name: n.trim() })) } : {}),
+      },
+    })),
+  };
+  return `<script type="application/ld+json">${JSON.stringify(list).replace(/</g, '\\u003c')}</script>`;
+}
+
 async function pageHtml(pathname) {
   const meta = metaFor(pathname);
   if (!meta) return null;
@@ -174,6 +228,11 @@ async function pageHtml(pathname) {
       .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${esc(meta.description)}" />`);
   }
   if (meta.noindex) h = h.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
+  if (meta.events) {
+    const rows = await upcomingEvents(meta.events.city);
+    h = h.replace('<div id="root"></div>', `<div id="root">${ssrBlock(rows, meta.events.city)}</div>`)
+      .replace('</head>', `${eventsJsonLd(rows)}\n</head>`);
+  }
   return h;
 }
 
