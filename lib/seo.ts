@@ -3,6 +3,7 @@
 // previews (WhatsApp, Facebook) use the server-rendered /e/<id> pages instead.
 import type { AppEvent } from '../types';
 import { SITE_URL } from '../shared/constants.js';
+import { eventSchema } from '../shared/event-schema.js';
 
 export const DEFAULT_TITLE = 'Ku Dalim Sonte? — Evente, festa dhe koncerte sonte në Shqipëri';
 export const DEFAULT_DESC =
@@ -53,31 +54,5 @@ export function setJsonLd(id: string, data: object | null) {
 
 /** schema.org Event — lets Google show the event in its event listings. */
 export function eventJsonLd(e: AppEvent) {
-  const start = e.time ? `${e.date}T${e.time}:00+01:00` : e.date;
-  const priceNum = Number(String(e.price || '').replace(/[^\d.]/g, '')) || 0;
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'Event',
-    name: e.name,
-    startDate: start,
-    eventStatus: 'https://schema.org/EventScheduled',
-    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-    location: {
-      '@type': 'Place',
-      name: e.venue,
-      address: { '@type': 'PostalAddress', addressLocality: e.city, addressCountry: 'AL', streetAddress: e.address || e.venue },
-      ...(typeof e.lat === 'number' ? { geo: { '@type': 'GeoCoordinates', latitude: e.lat, longitude: e.lng } } : {}),
-    },
-    image: e.image ? [e.image] : undefined,
-    description: (e.description || '').slice(0, 300),
-    ...(e.artists ? { performer: e.artists.split(/,\s*/).map((n) => ({ '@type': 'PerformingGroup', name: n })) } : {}),
-    offers: {
-      '@type': 'Offer',
-      url: `${SITE_URL}/e/${encodeURIComponent(e.id)}`,
-      price: priceNum,
-      priceCurrency: /€|eur/i.test(e.price || '') ? 'EUR' : 'ALL',
-      availability: 'https://schema.org/InStock',
-    },
-    organizer: { '@type': 'Organization', name: e.venue },
-  };
+  return eventSchema(e, SITE_URL);
 }

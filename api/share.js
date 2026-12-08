@@ -6,6 +6,7 @@
 // sends real visitors straight to the app.
 
 import { sb } from './_lib/security.js';
+import { eventSchema } from '../shared/event-schema.js';
 
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -90,19 +91,7 @@ export default async function handler(req, res) {
   const image = event?.image && /^https:\/\//.test(event.image) ? event.image : `${origin}/og.jpg`;
   // schema.org Event for Google (escaped so it can't break out of the <script>)
   const ld = event
-    ? JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'Event',
-        name: event.name,
-        startDate: `${event.date}T${event.time || '22:00'}:00+01:00`,
-        eventStatus: 'https://schema.org/EventScheduled',
-        eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-        location: { '@type': 'Place', name: event.venue, address: { '@type': 'PostalAddress', addressLocality: event.city, addressCountry: 'AL' } },
-        image: event.image ? [event.image] : undefined,
-        description: String(event.description || '').slice(0, 300),
-        offers: { '@type': 'Offer', url: appUrl, availability: 'https://schema.org/InStock' },
-        organizer: { '@type': 'Organization', name: event.venue },
-      }).replace(/</g, '\\u003c')
+    ? JSON.stringify(eventSchema(event, origin)).replace(/</g, '\\u003c')
     : '';
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');

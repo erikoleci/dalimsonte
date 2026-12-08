@@ -10,6 +10,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rateLimit, getClientIp, requireAdmin } from '../api/_lib/security.js';
+import { eventSchema } from '../shared/event-schema.js';
 import { initStats, recordView, statsSummary } from './stats.mjs';
 import { CITY_BY_SLUG, SITE_URL as DEFAULT_SITE } from '../shared/constants.js';
 
@@ -168,7 +169,7 @@ async function upcomingEvents(city) {
   const hit = SSR_CACHE.get(key);
   if (hit && Date.now() - hit.t < 60_000) return hit.rows;
   const today = new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
-  const q = `select=id,name,venue,city,date,time,artists,image,description,address&date=gte.${today}&order=date.asc,time.asc&limit=60` + (city ? `&city=eq.${encodeURIComponent(city)}` : '');
+  const q = `select=id,name,venue,city,date,time,artists,image,description,address,price,lat,lng&date=gte.${today}&order=date.asc,time.asc&limit=60` + (city ? `&city=eq.${encodeURIComponent(city)}` : '');
   let rows = [];
   try {
     const r = await fetch(`${REST_URL}/events?${q}`, { headers: { Accept: 'application/json' } });
@@ -198,15 +199,7 @@ function eventsJsonLd(rows) {
     '@context': 'https://schema.org', '@type': 'ItemList',
     itemListElement: rows.slice(0, 30).map((e, i) => ({
       '@type': 'ListItem', position: i + 1,
-      item: {
-        '@type': 'Event', name: e.name, url: `${SITE}/e/${encodeURIComponent(e.id)}`,
-        startDate: e.time ? `${e.date}T${String(e.time).slice(0, 5)}:00+01:00` : e.date,
-        eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-        location: { '@type': 'Place', name: e.venue, address: { '@type': 'PostalAddress', streetAddress: e.address || e.city, addressLocality: e.city, addressCountry: 'AL' } },
-        ...(e.image ? { image: [e.image] } : {}),
-        ...(e.description ? { description: e.description } : {}),
-        ...(e.artists ? { performer: String(e.artists).split(',').map((n) => ({ '@type': 'PerformingGroup', name: n.trim() })) } : {}),
-      },
+      item: (({ '@context': _c, ...rest }) => rest)(eventSchema(e, SITE)),
     })),
   };
   return `<script type="application/ld+json">${JSON.stringify(list).replace(/</g, '\\u003c')}</script>`;
