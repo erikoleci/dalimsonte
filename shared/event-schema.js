@@ -22,6 +22,9 @@ export function eventSchema(e, siteUrl) {
   const url = `${site}/e/${encodeURIComponent(e.id)}`;
   const venueUrl = `${site}/lokali/${encodeURIComponent(e.venue || '')}`;
   const price = priceInfo(e.price);
+  // validFrom = kur u publikua eventi te faqja (data e vërtetë, jo e shpikur).
+  const created = e.createdAt || e.created_at;
+  const validFrom = created && !Number.isNaN(Date.parse(created)) ? new Date(created).toISOString() : null;
   const artists = String(e.artists || '').split(',').map((s) => s.trim()).filter(Boolean);
   const place = {
     '@type': 'Place',
@@ -49,6 +52,7 @@ export function eventSchema(e, siteUrl) {
       '@type': 'Offer',
       url,
       availability: 'https://schema.org/InStock',
+      ...(validFrom ? { validFrom } : {}),
       ...(price || {}),
     },
   };

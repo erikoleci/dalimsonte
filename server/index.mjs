@@ -169,7 +169,7 @@ async function upcomingEvents(city) {
   const hit = SSR_CACHE.get(key);
   if (hit && Date.now() - hit.t < 60_000) return hit.rows;
   const today = new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
-  const q = `select=id,name,venue,city,date,time,artists,image,description,address,price,lat,lng&date=gte.${today}&order=date.asc,time.asc&limit=60` + (city ? `&city=eq.${encodeURIComponent(city)}` : '');
+  const q = `select=id,name,venue,city,date,time,artists,image,description,address,price,lat,lng,created_at&date=gte.${today}&order=date.asc,time.asc&limit=60` + (city ? `&city=eq.${encodeURIComponent(city)}` : '');
   let rows = [];
   try {
     const r = await fetch(`${REST_URL}/events?${q}`, { headers: { Accept: 'application/json' } });
