@@ -2,7 +2,17 @@
 
 Platforma e natës në Shqipëri: festa, koncerte dhe evente sonte në qytetin tënd, me rezervim me një klik në WhatsApp.
 
-**Stack:** React 18 + Vite + Tailwind (frontend) · Vercel Serverless Functions (`/api`) · Supabase (databazë + foto) · Gemini (asistenti AI) · Cloudflare Turnstile (anti-bot).
+**Stack:** React 18 + Vite + Tailwind (frontend) · funksionet `/api` · Postgres · Gemini (asistenti AI) · Cloudflare Turnstile (anti-bot).
+
+## Hostimi në serverin tonë (VPS)
+
+`deploy/docker-compose.yml` ngre `db` (Postgres), `rest` (PostgREST) dhe `web` (`server/index.mjs`, që zëvendëson Vercel + Supabase), me nginx përpara.
+
+- Instalimi: `deploy/install.sh` · përditësimi: `deploy/update.sh` · kopja e natës: `deploy/backup.sh`
+- `deploy/auto-update.sh` (nëse është në cron) vendos live çdo push në `main`.
+- nginx duhet të vendosë `X-Real-IP`: mbi të bazohen kufijtë e tentativave.
+
+Seksionet më poshtë për Supabase dhe Vercel vlejnë vetëm për hostimin alternativ atje.
 
 ---
 

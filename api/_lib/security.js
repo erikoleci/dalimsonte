@@ -6,14 +6,16 @@ import crypto from 'crypto';
 // ---------------------------------------------------------------------------
 // Client IP
 // ---------------------------------------------------------------------------
-// On Vercel, `x-real-ip` / `x-vercel-forwarded-for` are set by the platform and
-// cannot be spoofed by the client. `x-forwarded-for` CAN be spoofed (a client
-// can prepend any value), so it is only used as a last resort, taking the
-// right-most entry (the one added by the proxy closest to us).
+// Only trust headers that OUR proxy overwrites on every request:
+//   - Vercel: `x-vercel-forwarded-for` / `x-real-ip` (set by the platform)
+//   - our VPS: `x-real-ip` (set by nginx). nginx passes any other client header
+//     through untouched, so `x-vercel-forwarded-for` is attacker-controlled there.
+// `x-forwarded-for` can be prepended by the client, so it is only a last resort,
+// taking the right-most entry (added by the proxy closest to us).
 export function getClientIp(req) {
   const h = req.headers || {};
-  const vercel = h['x-vercel-forwarded-for'] || h['x-real-ip'];
-  if (vercel) return String(vercel).split(',')[0].trim();
+  const trusted = (process.env.VERCEL && h['x-vercel-forwarded-for']) || h['x-real-ip'];
+  if (trusted) return String(trusted).split(',')[0].trim();
   const fwd = h['x-forwarded-for'];
   if (fwd) {
     const parts = String(fwd).split(',').map((s) => s.trim()).filter(Boolean);

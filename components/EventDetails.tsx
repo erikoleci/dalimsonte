@@ -3,7 +3,7 @@ import type { AppEvent } from '../types';
 import { categoryIcon, useI18n } from '../lib/i18n';
 import { buildICS, liveStatus, longDate, relativeLabel } from '../lib/dates';
 import { makeStoryImage, posterColor } from '../lib/visuals';
-import { eventJsonLd, setJsonLd } from '../lib/seo';
+import { eventJsonLd, setJsonLd, setMeta } from '../lib/seo';
 import { splitArtists } from '../lib/text';
 import { db } from '../services/supabase';
 import { FALLBACK_IMAGE, priceLabel } from './EventCard';
@@ -76,14 +76,23 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
     }
   };
 
-  // Google: structured Event data + a real title while the event is open
+  // Google: structured Event data + own title and canonical while the event is open
   useEffect(() => {
-    const prevTitle = document.title;
-    document.title = `${event.name} · ${event.venue}, ${event.city} — Ku Dalim Sonte?`;
+    const read = (sel: string, attr: string) => document.head.querySelector(sel)?.getAttribute(attr) || '';
+    const title = document.title;
+    const description = read('meta[name="description"]', 'content');
+    const canonical = read('link[rel="canonical"]', 'href');
+    setMeta({
+      title: `${event.name} · ${event.venue}, ${event.city} — Ku Dalim Sonte?`,
+      description: `${event.venue}, ${event.city}. ${event.description.slice(0, 140)}`,
+      path: `/?event=${encodeURIComponent(event.id)}`,
+    });
     setJsonLd('ld-event', eventJsonLd(event));
     return () => {
-      document.title = prevTitle;
       setJsonLd('ld-event', null);
+      // Opened straight from an event link: there is no earlier page to restore.
+      if (!canonical || canonical.includes('?event=')) setMeta({ path: window.location.pathname });
+      else setMeta({ title, description, path: new URL(canonical).pathname });
     };
   }, [event.id]);
 

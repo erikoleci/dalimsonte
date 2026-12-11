@@ -144,6 +144,10 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function metaFor(pathname) {
   const clean = pathname.replace(/\/+$/, '') || '/';
   let m;
+  if (clean === '/publiko') {
+    return { path: clean, title: 'Publiko eventin falas — Ku Dalim Sonte?',
+      description: 'Ke lokal? Publiko festën, koncertin ose eventin falas dhe merr rezervime në WhatsApp.' };
+  }
   if (clean === '/') return { path: '/', events: {} };
   if ((m = CITY_RE.exec(pathname))) {
     const city = CITY_BY_SLUG[m[1]] || m[1];
@@ -189,7 +193,7 @@ function ssrBlock(rows, city) {
   return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
 <h1>Ku Dalim Sonte? — Evente sonte${esc(where)}</h1>
 <p>Festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.</p>
-${items ? `<h2>Eventet e ardhshme${esc(where)}</h2><ul>${items}</ul>` : ''}
+${items ? `<h2>Eventet e ardhshme${esc(where)}</h2><ul>${items}</ul>` : `<p>Ende s'ka evente të publikuara${esc(where)}.</p>`}
 <p><a href="/publiko">Ke lokal? Publiko eventin falas</a></p>
 </main>`;
 }
@@ -205,32 +209,74 @@ function eventsJsonLd(rows) {
   return `<script type="application/ld+json">${JSON.stringify(list).replace(/</g, '\\u003c')}</script>`;
 }
 
-async function pageHtml(pathname) {
-  const meta = metaFor(pathname);
+// Një event i vetëm (/?event=ID). PostgREST anon kthen vetëm eventet e aprovuara.
+async function oneEvent(id) {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(id || '')) return null;
+  try {
+    const r = await fetch(`${REST_URL}/events?select=*&id=eq.${id}&limit=1`, { headers: { Accept: 'application/json' } });
+    return r.ok ? (await r.json())[0] || null : null;
+  } catch {
+    return null;
+  }
+}
+// Faqja e eventit: canonical i vetin (si në sitemap), jo ai i faqes kryesore.
+function eventMeta(e) {
+  const [, mo, d] = String(e.date).split('-');
+  const when = [`${Number(d)} ${MONTHS[Number(mo) - 1] || ''}`, e.time && String(e.time).slice(0, 5), e.city, e.price].filter(Boolean).join(' · ');
+  return {
+    path: `/?event=${encodeURIComponent(e.id)}`,
+    title: `${e.name} · ${e.venue}`,
+    description: `${when}. ${String(e.description || '').slice(0, 140)}`,
+    event: e,
+  };
+}
+function eventBlock(e) {
+  const [y, mo, d] = String(e.date).split('-');
+  const when = [`${Number(d)} ${MONTHS[Number(mo) - 1] || ''} ${y}`, e.time && String(e.time).slice(0, 5)].filter(Boolean).join(' · ');
+  const line = (t) => (t ? `<p>${esc(t)}</p>` : '');
+  return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
+<h1>${esc(e.name)}</h1>
+${line(`${e.venue}, ${e.city} · ${when}`)}${line(e.artists)}${line(e.price)}${line(e.description)}
+<p><a href="/">Të gjitha eventet</a></p>
+</main>`;
+}
+
+async function pageHtml(pathname, eventId) {
+  let meta = metaFor(pathname);
+  if (eventId && meta?.events) {
+    const e = await oneEvent(eventId);
+    if (e) meta = eventMeta(e);
+  }
   if (!meta) return null;
   if (INDEX_HTML === null) INDEX_HTML = await fsp.readFile(path.join(DIST, 'index.html'), 'utf8').catch(() => '');
   if (!INDEX_HTML) return null;
   const url = `${SITE}${meta.path}`;
-  let h = INDEX_HTML.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${esc(url)}" />`)
-    .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`);
+  let h = INDEX_HTML.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, () => `<link rel="canonical" href="${esc(url)}" />`)
+    .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, () => `<meta property="og:url" content="${esc(url)}" />`);
   if (meta.title) {
-    h = h.replace(/<title>[^<]*<\/title>/, `<title>${esc(meta.title)}</title>`)
-      .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${esc(meta.title)}" />`);
+    h = h.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)}</title>`)
+      .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, () => `<meta property="og:title" content="${esc(meta.title)}" />`);
   }
   if (meta.description) {
-    h = h.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, `<meta name="description" content="${esc(meta.description)}" />`)
-      .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${esc(meta.description)}" />`);
+    h = h.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${esc(meta.description)}" />`)
+      .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${esc(meta.description)}" />`);
   }
   if (meta.noindex) h = h.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
+  if (meta.event) {
+    const ld = JSON.stringify(eventSchema(meta.event, SITE)).replace(/</g, '\\u003c');
+    // funksion si zëvendësim: teksti i lokalit mund të ketë "$"
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${eventBlock(meta.event)}</div>`)
+      .replace('</head>', () => `<script type="application/ld+json">${ld}</script>\n</head>`);
+  }
   if (meta.events) {
     const rows = await upcomingEvents(meta.events.city);
-    h = h.replace('<div id="root"></div>', `<div id="root">${ssrBlock(rows, meta.events.city)}</div>`)
-      .replace('</head>', `${eventsJsonLd(rows)}\n</head>`);
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${ssrBlock(rows, meta.events.city)}</div>`)
+      .replace('</head>', () => `${eventsJsonLd(rows)}\n</head>`);
   }
   return h;
 }
 
-async function serveStatic(req, res, pathname) {
+async function serveStatic(req, res, pathname, eventId) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return res.status(400).end(); }
   const file = path.join(DIST, path.normalize(rel).replace(/^([/\\])+/, ''));
@@ -238,7 +284,7 @@ async function serveStatic(req, res, pathname) {
   const isAsset = pathname.startsWith('/assets/');
   if (pathname !== '/' && (await serveFile(res, file, isAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'))) return;
   if (pathname === '/' || CITY_RE.test(pathname) || SPA_RE.test(pathname) || !path.extname(pathname)) {
-    const html = await pageHtml(pathname);
+    const html = await pageHtml(pathname, eventId);
     if (html) {
       res.setHeader('Content-Type', MIME['.html']);
       res.setHeader('Cache-Control', 'no-cache');
@@ -278,7 +324,7 @@ const server = http.createServer(async (req, res) => {
       return res.status(404).json({ error: 'Not found' });
     }
     if (!['GET', 'HEAD'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
-    return await serveStatic(req, res, p);
+    return await serveStatic(req, res, p, url.searchParams.get('event'));
   } catch (e) {
     console.error(e);
     if (!res.headersSent) res.status(500).json({ error: 'Gabim në server' });
