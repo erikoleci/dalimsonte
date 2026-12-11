@@ -41,7 +41,7 @@ type Collection = { kind: 'venue' | 'artist'; name: string } | null;
 type Route = { view: View; collection: Collection; pollId?: string; city?: string };
 
 function parseRoute(raw: string): Route {
-  const h = raw.replace(/^#?\/?/, '').replace(/\/+$/, '');
+  const h = raw.replace(/^#?\/?/, '').replace(/^en(\/|$)/, '').replace(/\/+$/, '');
   const pm = /^bashke\/([A-Za-z0-9_-]{6,16})$/.exec(h);
   if (pm) return { view: 'poll', collection: null, pollId: pm[1] };
   const m = /^(lokali|artist)\/(.+)$/.exec(h);
@@ -70,7 +70,7 @@ const PATHS: Record<Exclude<View, 'collection' | 'poll'>, string> = { home: '/',
 
 function go(path: string, keepQuery = false) {
   const url = new URL(window.location.href);
-  url.pathname = path;
+  url.pathname = path === '/' && /^\/en(\/|$)/.test(url.pathname) ? '/en' : path;
   url.hash = '';
   url.searchParams.delete('event');
   if (!keepQuery) url.searchParams.delete('q');
@@ -244,7 +244,8 @@ function AppInner() {
     if (view !== 'home') return;
     const url = new URL(window.location.href);
     url.hash = '';
-    url.pathname = city ? `/${citySlug(city)}` : '/';
+    const en = /^\/en(\/|$)/.test(url.pathname) ? '/en' : '';
+    url.pathname = city ? `${en}/${citySlug(city)}` : en || '/';
     window.history.replaceState({}, '', url.toString());
     setRouteCity(city || undefined);
   };

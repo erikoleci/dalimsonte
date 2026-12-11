@@ -70,17 +70,25 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
     if (routeCity && routeCity !== city) setCityState(routeCity);
   }, [routeCity]);
 
-  // SEO: each city page gets its own title/description
+  // SEO: title/description follow the URL language (/en/…), not the UI toggle or the browser's.
   useEffect(() => {
+    const en = /^\/en(\/|$)/.test(window.location.pathname);
     if (routeCity) {
       setMeta({
-        title: lang === 'sq' ? `Evente sonte në ${routeCity} — Ku Dalim Sonte?` : `Events tonight in ${routeCity} — Ku Dalim Sonte?`,
-        description:
-          lang === 'sq'
-            ? `Ku të dalësh sonte në ${routeCity}: festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.`
-            : `Where to go out tonight in ${routeCity}: parties, concerts, DJs and events posted by venues. Reserve with one WhatsApp message.`,
+        title: en ? `Things to do tonight in ${routeCity}: parties & events — Ku Dalim Sonte?` : `Evente sonte në ${routeCity} — Ku Dalim Sonte?`,
+        description: en
+          ? `Nightlife in ${routeCity}, Albania: parties, concerts and DJ events posted by venues. Reserve with one WhatsApp message.`
+          : `Ku të dalësh sonte në ${routeCity}: festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.`,
       });
-    } else setMeta({});
+    } else
+      setMeta(
+        en
+          ? {
+              title: 'Things to do tonight in Albania: parties, concerts, clubs — Ku Dalim Sonte?',
+              description: 'Find parties, concerts and nightlife events in Tirana, Durrës, Vlorë, Sarandë, Ksamil and more. Reserve with one WhatsApp message.',
+            }
+          : {}
+      );
   }, [routeCity, lang]);
   const [vibe, setVibe] = useState(ALL);
   const [query, setQueryState] = useState(() => new URLSearchParams(window.location.search).get('q') || '');

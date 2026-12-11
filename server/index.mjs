@@ -144,14 +144,24 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function metaFor(pathname) {
   const clean = pathname.replace(/\/+$/, '') || '/';
   let m;
+  // Anglisht për turistët: /en dhe /en/<qytet>, të lidhura me versionin shqip (hreflang).
+  if (clean === '/en') {
+    return { path: '/en', alt: '', lang: 'en', events: {}, title: 'Things to do tonight in Albania: parties, concerts, clubs — Ku Dalim Sonte?',
+      description: 'Find parties, concerts and nightlife events in Tirana, Durrës, Vlorë, Sarandë, Ksamil and more. Reserve with one WhatsApp message.' };
+  }
+  if (clean.startsWith('/en/') && (m = CITY_RE.exec(clean.slice(3)))) {
+    const city = CITY_BY_SLUG[m[1]] || m[1];
+    return { path: `/en/${m[1]}`, alt: `/${m[1]}`, lang: 'en', events: { city }, title: `Things to do tonight in ${city}: parties & events — Ku Dalim Sonte?`,
+      description: `Nightlife in ${city}, Albania: parties, concerts and DJ events posted by venues. Reserve with one WhatsApp message.` };
+  }
   if (clean === '/publiko') {
     return { path: clean, title: 'Publiko eventin falas — Ku Dalim Sonte?',
       description: 'Ke lokal? Publiko festën, koncertin ose eventin falas dhe merr rezervime në WhatsApp.' };
   }
-  if (clean === '/') return { path: '/', events: {} };
+  if (clean === '/') return { path: '/', alt: '', events: {} };
   if ((m = CITY_RE.exec(pathname))) {
     const city = CITY_BY_SLUG[m[1]] || m[1];
-    return { path: `/${m[1]}`, events: { city }, title: `Evente sonte në ${city} — Ku Dalim Sonte?`,
+    return { path: `/${m[1]}`, alt: `/${m[1]}`, events: { city }, title: `Evente sonte në ${city} — Ku Dalim Sonte?`,
       description: `Ku të dalësh sonte në ${city}: festa, koncerte, DJ dhe evente nga lokalet. Rezervo me një mesazh në WhatsApp.` };
   }
   if ((m = /^\/(lokali|artist)\/([^/]+)$/.exec(clean))) {
@@ -183,18 +193,20 @@ async function upcomingEvents(city) {
   return rows;
 }
 const MONTHS = ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'kor', 'gus', 'sht', 'tet', 'nën', 'dhj'];
-function ssrBlock(rows, city) {
-  const where = city ? ` në ${city}` : ' në Shqipëri';
+const EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function ssrBlock(rows, city, lang = 'sq') {
+  const en = lang === 'en';
+  const where = en ? ` in ${city || 'Albania'}` : city ? ` në ${city}` : ' në Shqipëri';
   const items = rows.map((e) => {
     const [y, mo, d] = String(e.date).split('-');
-    const when = `${Number(d)} ${MONTHS[Number(mo) - 1] || ''}${e.time ? ' · ' + String(e.time).slice(0, 5) : ''}`;
+    const when = `${Number(d)} ${(en ? EN : MONTHS)[Number(mo) - 1] || ''}${e.time ? ' · ' + String(e.time).slice(0, 5) : ''}`;
     return `<li><a href="/?event=${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${esc(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + esc(e.artists) : ''}</li>`;
   }).join('');
   return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
-<h1>Ku Dalim Sonte? — Evente sonte${esc(where)}</h1>
-<p>Festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.</p>
-${items ? `<h2>Eventet e ardhshme${esc(where)}</h2><ul>${items}</ul>` : `<p>Ende s'ka evente të publikuara${esc(where)}.</p>`}
-<p><a href="/publiko">Ke lokal? Publiko eventin falas</a></p>
+<h1>${en ? 'Things to do tonight' : 'Ku Dalim Sonte? — Evente sonte'}${esc(where)}</h1>
+<p>${en ? 'Parties, concerts and DJ events posted by venues. Reserve with one WhatsApp message.' : 'Festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.'}</p>
+${items ? `<h2>${en ? 'Upcoming events' : 'Eventet e ardhshme'}${esc(where)}</h2><ul>${items}</ul>` : `<p>${en ? 'No events published yet' : "Ende s'ka evente të publikuara"}${esc(where)}.</p>`}
+<p><a href="/publiko">${en ? 'Own a venue? Post your event for free' : 'Ke lokal? Publiko eventin falas'}</a> · <a href="${en ? '/' : '/en'}">${en ? 'Shqip' : 'English'}</a></p>
 </main>`;
 }
 function eventsJsonLd(rows) {
@@ -262,6 +274,13 @@ async function pageHtml(pathname, eventId) {
       .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${esc(meta.description)}" />`);
   }
   if (meta.noindex) h = h.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
+  if (meta.alt !== undefined) {
+    const sq = `${SITE}${meta.alt || '/'}`;
+    const en = `${SITE}/en${meta.alt}`;
+    const links = [['sq', sq], ['en', en], ['x-default', en]].map(([l, u]) => `<link rel="alternate" hreflang="${l}" href="${esc(u)}" />`).join('\n');
+    h = h.replace('</head>', () => `${links}\n</head>`);
+  }
+  if (meta.lang === 'en') h = h.replace('<html lang="sq">', '<html lang="en">').replace('content="sq_AL"', 'content="en_GB"');
   if (meta.event) {
     const ld = JSON.stringify(eventSchema(meta.event, SITE)).replace(/</g, '\\u003c');
     // funksion si zëvendësim: teksti i lokalit mund të ketë "$"
@@ -270,7 +289,7 @@ async function pageHtml(pathname, eventId) {
   }
   if (meta.events) {
     const rows = await upcomingEvents(meta.events.city);
-    h = h.replace('<div id="root"></div>', () => `<div id="root">${ssrBlock(rows, meta.events.city)}</div>`)
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${ssrBlock(rows, meta.events.city, meta.lang)}</div>`)
       .replace('</head>', () => `${eventsJsonLd(rows)}\n</head>`);
   }
   return h;

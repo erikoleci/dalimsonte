@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { CATEGORIES } from '../shared/constants.js';
+import { CATEGORIES, CITY_BY_SLUG } from '../shared/constants.js';
 
 export type Lang = 'sq' | 'en';
 
@@ -244,6 +244,7 @@ const Ctx = createContext<I18nCtx | null>(null);
 
 function initialLang(): Lang {
   try {
+    if (/^\/en(\/|$)/.test(window.location.pathname)) return 'en';
     const saved = localStorage.getItem('kudalim_lang');
     if (saved === 'sq' || saved === 'en') return saved;
   } catch {}
@@ -261,6 +262,13 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const setLang = (l: Lang) => {
     setLangState(l);
+    // Faqja kryesore dhe qytetet kanë adresë të veçantë për çdo gjuhë.
+    const url = new URL(window.location.href);
+    const rest = url.pathname.replace(/^\/en(?=\/|$)/, '').replace(/\/+$/, '');
+    if (rest === '' || (CITY_BY_SLUG as Record<string, string>)[rest.slice(1)]) {
+      url.pathname = l === 'en' ? `/en${rest}` : rest || '/';
+      window.history.replaceState({}, '', url.toString());
+    }
     try {
       localStorage.setItem('kudalim_lang', l);
     } catch {}

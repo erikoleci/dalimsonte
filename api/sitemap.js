@@ -29,6 +29,8 @@ export default async function handler(req, res) {
   const urls = [
     { loc: `${SITE_URL}/`, changefreq: 'hourly', priority: '1.0' },
     ...CITIES.map((c) => ({ loc: `${SITE_URL}/${citySlug(c)}`, changefreq: 'hourly', priority: '0.9' })),
+    { loc: `${SITE_URL}/en`, changefreq: 'hourly', priority: '0.9' },
+    ...CITIES.map((c) => ({ loc: `${SITE_URL}/en/${citySlug(c)}`, changefreq: 'hourly', priority: '0.8' })),
     ...events.map((e) => ({
       loc: `${SITE_URL}/?event=${encodeURIComponent(e.id)}`,
       lastmod: (e.created_at || '').slice(0, 10) || undefined,
