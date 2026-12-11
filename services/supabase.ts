@@ -240,6 +240,7 @@ export const admin = {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return { ok: false, error: data?.error || 'Hyrja dështoi' };
       tokenStore.set(data.token);
+      try { localStorage.setItem('kd_no_track', '1'); } catch {}
       return { ok: true };
     } catch {
       return { ok: false, error: 'Nuk ka lidhje me serverin' };

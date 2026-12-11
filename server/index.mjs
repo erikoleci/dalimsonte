@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rateLimit, getClientIp, requireAdmin } from '../api/_lib/security.js';
 import { eventSchema } from '../shared/event-schema.js';
-import { initStats, recordView, statsSummary } from './stats.mjs';
+import { initStats, recordHit, statsSummary } from './stats.mjs';
 import { CITY_BY_SLUG, SITE_URL as DEFAULT_SITE } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -238,7 +238,6 @@ async function serveStatic(req, res, pathname) {
   const isAsset = pathname.startsWith('/assets/');
   if (pathname !== '/' && (await serveFile(res, file, isAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'))) return;
   if (pathname === '/' || CITY_RE.test(pathname) || SPA_RE.test(pathname) || !path.extname(pathname)) {
-    try { recordView(req, new URL(req.url, 'http://x'), getClientIp(req)); } catch {}
     const html = await pageHtml(pathname);
     if (html) {
       res.setHeader('Content-Type', MIME['.html']);
@@ -261,6 +260,12 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/site-stats') {
       if (!(await requireAdmin(req, res))) return;
       return res.status(200).json(statsSummary(Number(url.searchParams.get('days')) || 30));
+    }
+    if (p === '/api/hit' && req.method === 'POST') {
+      let body = {};
+      try { body = JSON.parse((await readBody(req, 2048)).toString('utf8') || '{}'); } catch {}
+      try { recordHit(req, body, getClientIp(req)); } catch {}
+      return res.status(204).end();
     }
     if ((m = /^\/api\/([a-z-]+)\/?$/.exec(p))) return await runApi(m[1], req, res, url);
     if ((m = /^\/e\/([^/]+)$/.exec(p))) return await runApi('share', req, res, url, { id: decodeURIComponent(m[1]) });

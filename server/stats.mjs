@@ -10,14 +10,14 @@ const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|tele
 const KEEP_DAYS = 120;
 let FILE = null;
 let data = { days: {} };
-let todaySet = { day: '', ids: new Set(), salt: '' };
+let todaySet = { day: '', ids: new Set(), views: new Map(), salt: '' };
 let dirty = false;
 
 const tiranaDay = (d = new Date()) => new Date(d.getTime() + 3600_000).toISOString().slice(0, 10);
 const inc = (o, k, n = 1) => { if (k) o[k] = (o[k] || 0) + n; };
 
 export function initStats(dir) {
-  FILE = path.join(dir, '_stats', 'stats.json');
+  FILE = path.join(dir, '_stats', 'stats-v2.json'); // numërim i ri, i saktë (nga 11.12.2026)
   try { data = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (!data.days) data = { days: {} }; } catch {}
   setInterval(flush, 60_000).unref();
 }
@@ -32,40 +32,43 @@ async function flush() {
   await fsp.rename(FILE + '.tmp', FILE);
 }
 
-function sourceOf(url, referer, host) {
-  const utm = url.searchParams.get('utm_source');
-  if (utm) return utm.toLowerCase().slice(0, 30);
+function sourceOf(utm, referer, host) {
+  if (utm) return String(utm).toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 30) || 'direkt';
   if (!referer) return 'direkt';
   try {
     const h = new URL(referer).hostname.replace(/^www\./, '').replace(/^(l|m|lm)\./, '');
-    if (host && h === host.replace(/^www\./, '')) return null; // navigim brenda faqes
+    if (host && h === host.replace(/^www\./, '')) return 'direkt';
     if (/google\./.test(h)) return 'google';
     if (/bing\.com|duckduckgo|yahoo/.test(h)) return 'bing/ddg/yahoo';
     if (/instagram/.test(h)) return 'instagram';
-    if (/facebook|fb\.com/.test(h)) return 'facebook';
+    if (/facebook|fb\.com|fbcdn/.test(h)) return 'facebook';
     if (/tiktok/.test(h)) return 'tiktok';
+    if (/whatsapp|wa\.me/.test(h)) return 'whatsapp';
     if (/chatgpt|openai|perplexity|gemini|claude/.test(h)) return 'AI';
     return h.slice(0, 40);
   } catch { return 'direkt'; }
 }
 
-export function recordView(req, url, ip) {
+// Thirret nga /api/hit, që e dërgon vetë shfletuesi (lib/track.ts).
+export function recordHit(req, body, ip) {
   const ua = String(req.headers['user-agent'] || '');
   if (!ua || BOT_RE.test(ua)) return;
   const host = String(req.headers.host || '');
   const day = tiranaDay();
-  if (todaySet.day !== day) todaySet = { day, ids: new Set(), salt: crypto.randomBytes(16).toString('hex') };
+  if (todaySet.day !== day) todaySet = { day, ids: new Set(), views: new Map(), salt: crypto.randomBytes(16).toString('hex') };
   const id = crypto.createHash('sha256').update(todaySet.salt + ip + ua).digest('hex').slice(0, 16);
+  const seen = todaySet.views.get(id) || 0;
+  if (seen >= 100) return; // kufi kundër abuzimit
+  todaySet.views.set(id, seen + 1);
   const d = (data.days[day] ||= { views: 0, visitors: 0, sources: {}, pages: {}, devices: {} });
   d.views++;
   if (!todaySet.ids.has(id)) {
     todaySet.ids.add(id);
     d.visitors++;
-    inc(d.sources, sourceOf(url, req.headers.referer, host) || 'direkt');
-    inc(d.devices, /mobile|android|iphone/i.test(ua) ? 'telefon' : 'kompjuter');
+    inc(d.sources, sourceOf(body?.u, body?.r, host));
+    inc(d.devices, /mobile|android|iphone|ipad/i.test(ua) ? 'telefon' : 'kompjuter');
   }
-  let p = url.pathname;
-  if (url.searchParams.get('event')) p = '/ (event)';
+  let p = typeof body?.p === 'string' && body.p.startsWith('/') ? body.p : '/';
   try { p = decodeURIComponent(p); } catch {}
   inc(d.pages, p.slice(0, 60));
   dirty = true;

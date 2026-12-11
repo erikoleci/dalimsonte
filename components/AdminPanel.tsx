@@ -482,7 +482,7 @@ function VisitorsPanel() {
         <List title="Faqet më të hapura" rows={data.pages} />
         <List title="Pajisja" rows={data.devices} />
       </div>
-      <p className="mt-4 text-xs text-night-muted">Numërohen vetëm njerëzit (jo robotët e Google-it). Pa cookies.</p>
+      <p className="mt-4 text-xs text-night-muted">Nga 11 dhjetor numërohen vetëm vizitat reale: faqja duhet të hapet në një shfletues të vërtetë dhe të qëndrojë e hapur të paktën 1.5 sekonda. Robotët dhe vizitat e tua (admin) nuk numërohen. Pa cookies.</p>
     </div>
   );
 }
