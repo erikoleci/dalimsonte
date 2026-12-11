@@ -103,10 +103,16 @@ export const Footer: React.FC<{ onPublish: () => void }> = ({ onPublish }) => {
             Ku Dalim <span className="text-night-accent">Sonte?</span>
           </span>
         </div>
-        <div className="flex items-center gap-5">
+        <div className="flex flex-wrap items-center justify-center gap-5">
           <button onClick={onPublish} className="hover:text-white">
             {t('footer.forVenues')}
           </button>
+          <a href="https://www.instagram.com/dalim.sonte/" target="_blank" rel="noopener noreferrer" className="hover:text-white">
+            Instagram
+          </a>
+          <a href="https://www.tiktok.com/@dalim.sonte" target="_blank" rel="noopener noreferrer" className="hover:text-white">
+            TikTok
+          </a>
           <a href="/privacy.html" className="hover:text-white">
             {t('footer.privacy')}
           </a>
