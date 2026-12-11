@@ -19,7 +19,7 @@ export function eventSchema(e, siteUrl) {
   const startDate = time ? `${e.date}T${time}:00+01:00` : e.date;
   // Mbarimi: lokalet nuk e japin orën e mbarimit, prandaj vendoset vetëm data (pa orë të shpikur).
   const endDate = e.date;
-  const url = `${site}/e/${encodeURIComponent(e.id)}`;
+  const url = `${site}/?event=${encodeURIComponent(e.id)}`; // canonical; /e/<id> është vetëm për ndarje (bën redirect)
   const venueUrl = `${site}/lokali/${encodeURIComponent(e.venue || '')}`;
   const price = priceInfo(e.price);
   // validFrom = kur u publikua eventi te faqja (data e vërtetë, jo e shpikur).

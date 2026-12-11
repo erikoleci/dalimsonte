@@ -188,7 +188,7 @@ function ssrBlock(rows, city) {
   const items = rows.map((e) => {
     const [y, mo, d] = String(e.date).split('-');
     const when = `${Number(d)} ${MONTHS[Number(mo) - 1] || ''}${e.time ? ' · ' + String(e.time).slice(0, 5) : ''}`;
-    return `<li><a href="/e/${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${esc(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + esc(e.artists) : ''}</li>`;
+    return `<li><a href="/?event=${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${esc(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + esc(e.artists) : ''}</li>`;
   }).join('');
   return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
 <h1>Ku Dalim Sonte? — Evente sonte${esc(where)}</h1>
