@@ -207,6 +207,7 @@ function ssrBlock(rows, city, lang = 'sq') {
 <p>${en ? 'Parties, concerts and DJ events posted by venues. Reserve with one WhatsApp message.' : 'Festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.'}</p>
 ${items ? `<h2>${en ? 'Upcoming events' : 'Eventet e ardhshme'}${esc(where)}</h2><ul>${items}</ul>` : `<p>${en ? 'No events published yet' : "Ende s'ka evente të publikuara"}${esc(where)}.</p>`}
 <p><a href="/publiko">${en ? 'Own a venue? Post your event for free' : 'Ke lokal? Publiko eventin falas'}</a> · <a href="${en ? '/' : '/en'}">${en ? 'Shqip' : 'English'}</a></p>
+${en ? '<p><a href="/guide/tirana.html">Tirana nightlife guide</a> · <a href="/guide/saranda.html">Saranda guide</a> · <a href="/guide/ksamil.html">Ksamil guide</a></p>' : ''}
 </main>`;
 }
 function eventsJsonLd(rows) {

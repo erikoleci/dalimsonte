@@ -75,17 +75,27 @@ export const Navbar: React.FC<Props> = ({ savedCount, view, onHome, onSaved, onP
 };
 
 export const Footer: React.FC<{ onPublish: () => void }> = ({ onPublish }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   return (
     <footer className="border-t border-night-line">
       <nav aria-label="Qytetet" className="mx-auto flex max-w-6xl flex-wrap gap-x-4 gap-y-2 px-5 pt-8 text-sm text-night-muted md:px-8">
         <span className="font-semibold text-white/70">{t('footer.cities')}:</span>
         {CITIES.map((c) => (
-          <a key={c} href={`/${citySlug(c)}`} className="hover:text-white">
+          <a key={c} href={`${lang === 'en' ? '/en' : ''}/${citySlug(c)}`} className="hover:text-white">
             {c}
           </a>
         ))}
       </nav>
+      {lang === 'en' && (
+        <nav aria-label="Guides" className="mx-auto flex max-w-6xl flex-wrap gap-x-4 gap-y-2 px-5 pt-3 text-sm text-night-muted md:px-8">
+          <span className="font-semibold text-white/70">Guides:</span>
+          {['Tirana', 'Saranda', 'Ksamil'].map((c) => (
+            <a key={c} href={`/guide/${c.toLowerCase()}.html`} className="hover:text-white">
+              {c} nightlife
+            </a>
+          ))}
+        </nav>
+      )}
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-10 text-sm text-night-muted md:flex-row md:px-8">
         <div className="flex items-center gap-2.5">
           <img src="/logo.png" alt="" className="h-7 w-7" />

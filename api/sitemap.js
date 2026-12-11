@@ -42,6 +42,8 @@ export default async function handler(req, res) {
   for (const v of venues) urls.push({ loc: `${SITE_URL}/lokali/${encodeURIComponent(v)}`, changefreq: 'daily', priority: '0.7' });
   const artists = new Set(events.flatMap((e) => splitArtists(e.artists)));
   for (const a of artists) urls.push({ loc: `${SITE_URL}/artist/${encodeURIComponent(a)}`, changefreq: 'daily', priority: '0.7' });
+  for (const c of ['tirana', 'saranda', 'ksamil'])
+    for (const g of ['guide', 'guida']) urls.push({ loc: `${SITE_URL}/${g}/${c}.html`, changefreq: 'monthly', priority: '0.6' });
   urls.push({ loc: `${SITE_URL}/privacy.html`, changefreq: 'yearly', priority: '0.2' });
 
   const body =
