@@ -16,6 +16,9 @@ interface Props {
 export const Navbar: React.FC<Props> = ({ savedCount, view, onHome, onSaved, onPublish, installPrompt, onInstall }) => {
   const { t, lang, setLang } = useI18n();
   const [scrolled, setScrolled] = useState(false);
+  const [standalone] = useState(
+    () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true)
+  );
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -39,9 +42,13 @@ export const Navbar: React.FC<Props> = ({ savedCount, view, onHome, onSaved, onP
         </button>
 
         <div className="flex items-center gap-1.5">
-          {installPrompt && (
-            <button onClick={onInstall} className="hidden rounded-full border border-night-line bg-white/[0.05] px-3.5 py-2 text-sm font-semibold text-white hover:bg-white/10 sm:block">
-              📲 {t('nav.install')}
+          {!standalone && (
+            <button
+              onClick={onInstall}
+              aria-label={t('nav.install')}
+              className="flex h-10 items-center gap-1.5 rounded-full border border-night-line bg-white/[0.05] px-2.5 text-sm font-semibold text-white hover:bg-white/10 sm:px-3.5"
+            >
+              <span aria-hidden>📲</span><span className="hidden sm:inline">{t('nav.install')}</span>
             </button>
           )}
           <button

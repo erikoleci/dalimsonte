@@ -17,3 +17,7 @@ root.render(
     <App />
   </React.StrictMode>
 );
+// Aplikacioni në telefon (PWA): service worker-i e bën faqen të instalueshme.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

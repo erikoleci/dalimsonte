@@ -250,3 +250,8 @@
   font-size: 11px;
   margin-top: 2px;
 }
+
+@keyframes kdUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}

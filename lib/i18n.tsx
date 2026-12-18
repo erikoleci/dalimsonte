@@ -8,7 +8,7 @@ const dict = {
   'nav.saved': { sq: 'Të ruajturat', en: 'Saved' },
   'nav.publish': { sq: 'Publiko event', en: 'Post an event' },
   'nav.publishShort': { sq: 'Publiko', en: 'Post' },
-  'nav.install': { sq: 'Instalo', en: 'Install' },
+  'nav.install': { sq: 'Shkarko app', en: 'Get the app' },
 
   // hero
   'hero.badge': { sq: 'Nata jote fillon këtu', en: 'Your night starts here' },

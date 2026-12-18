@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { InstallApp, openInstall } from './components/InstallApp';
 import type { AppEvent, AppNotification } from './types';
 import { db, readCachedEvents } from './services/supabase';
 import { I18nProvider, useI18n } from './lib/i18n';
@@ -291,7 +292,7 @@ function AppInner() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
   const install = async () => {
-    if (!installPrompt) return;
+    if (!installPrompt) return openInstall();
     installPrompt.prompt();
     const { outcome } = await installPrompt.userChoice;
     if (outcome === 'accepted') setInstallPrompt(null);
@@ -302,6 +303,7 @@ function AppInner() {
   return (
     <div className="min-h-screen bg-night-bg">
       <Toasts items={toasts} />
+      <InstallApp installPrompt={installPrompt} onInstall={install} hidden={!!selected || view === 'venue' || view === 'admin'} />
       <Navbar
         view={view}
         savedCount={savedIds.size}

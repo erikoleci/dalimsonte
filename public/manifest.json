@@ -1,9 +1,11 @@
 {
-  "name": "Ku Dalim Sonte?",
+  "id": "/",
+  "scope": "/",
+  "name": "Ku Dalim Sonte? — Evente Shqipëri",
   "description": "Evente, festa dhe koncerte sonte në Shqipëri",
   "lang": "sq",
-  "short_name": "KuDalim",
-  "start_url": "/",
+  "short_name": "Ku Dalim?",
+  "start_url": "/?utm_source=app",
   "display": "standalone",
   "background_color": "#07060d",
   "theme_color": "#07060d",
@@ -18,6 +20,24 @@
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Evente sonte në Tiranë",
+      "short_name": "Tiranë",
+      "url": "/tirane?utm_source=app"
+    },
+    {
+      "name": "Publiko eventin",
+      "short_name": "Publiko",
+      "url": "/publiko?utm_source=app"
     }
   ]
 }
