@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rateLimit, getClientIp, requireAdmin } from '../api/_lib/security.js';
 import { eventSchema } from '../shared/event-schema.js';
+import { splitArtists } from '../shared/concierge-text.js';
 import { initStats, recordHit, statsSummary } from './stats.mjs';
 import { CITY_BY_SLUG, SITE_URL as DEFAULT_SITE } from '../shared/constants.js';
 
@@ -168,8 +169,8 @@ function metaFor(pathname) {
     let name; try { name = decodeURIComponent(m[2]); } catch { return null; }
     if (!name || name.length > 80) return null;
     return m[1] === 'lokali'
-      ? { path: clean, title: `${name} — evente | Ku Dalim Sonte?`, description: `Eventet e ardhshme te ${name}: data, ora, çmimi dhe rezervim në WhatsApp.` }
-      : { path: clean, title: `${name} — koncerte dhe evente | Ku Dalim Sonte?`, description: `Ku këndon ${name}: datat, lokalet dhe rezervimi për koncertet e ardhshme në Shqipëri.` };
+      ? { path: clean, entity: { kind: 'lokali', name }, title: `${name} — evente | Ku Dalim Sonte?`, description: `Eventet e ardhshme te ${name}: data, ora, çmimi dhe rezervim në WhatsApp.` }
+      : { path: clean, entity: { kind: 'artist', name }, title: `${name} — koncerte dhe evente | Ku Dalim Sonte?`, description: `Ku këndon ${name}: datat, lokalet dhe rezervimi për koncertet e ardhshme në Shqipëri.` };
   }
   if (/^\/(te-ruajturat|admin|bashke\/)/.test(clean)) return { path: clean, noindex: true };
   return null;
@@ -192,6 +193,11 @@ async function upcomingEvents(city) {
   SSR_CACHE.set(key, { t: Date.now(), rows });
   return rows;
 }
+const venueLink = (v) => (v ? `<a href="/lokali/${encodeURIComponent(v)}">${esc(v)}</a>` : '');
+const artistLinks = (a) => {
+  const list = splitArtists(a);
+  return list.length ? list.map((x) => `<a href="/artist/${encodeURIComponent(x)}">${esc(x)}</a>`).join(', ') : esc(a || '');
+};
 const MONTHS = ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'kor', 'gus', 'sht', 'tet', 'nën', 'dhj'];
 const EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function ssrBlock(rows, city, lang = 'sq') {
@@ -200,7 +206,7 @@ function ssrBlock(rows, city, lang = 'sq') {
   const items = rows.map((e) => {
     const [y, mo, d] = String(e.date).split('-');
     const when = `${Number(d)} ${(en ? EN : MONTHS)[Number(mo) - 1] || ''}${e.time ? ' · ' + String(e.time).slice(0, 5) : ''}`;
-    return `<li><a href="/?event=${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${esc(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + esc(e.artists) : ''}</li>`;
+    return `<li><a href="/?event=${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${venueLink(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + artistLinks(e.artists) : ''}</li>`;
   }).join('');
   return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
 <h1>${en ? 'Things to do tonight' : 'Ku Dalim Sonte? — Evente sonte'}${esc(where)}</h1>
@@ -249,9 +255,85 @@ function eventBlock(e) {
   const line = (t) => (t ? `<p>${esc(t)}</p>` : '');
   return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
 <h1>${esc(e.name)}</h1>
-${line(`${e.venue}, ${e.city} · ${when}`)}${line(e.artists)}${line(e.price)}${line(e.description)}
+<p>${venueLink(e.venue)}, ${esc(e.city)} · ${esc(when)}</p>${e.artists ? `<p>${artistLinks(e.artists)}</p>` : ''}${line(e.price)}${line(e.description)}
 <p><a href="/">Të gjitha eventet</a></p>
 </main>`;
+}
+
+// Faqet e lokaleve dhe artistëve: eventet e vërteta (të ardhshme + të kaluara) direkt në HTML,
+// që Google t'i lexojë pa JavaScript. Njerëzit i kërkojnë kryesisht me emrin e lokalit/artistit.
+const ENTITY_CACHE = new Map();
+async function entityEvents(kind, name) {
+  const key = `${kind}:${name.toLowerCase()}`;
+  const hit = ENTITY_CACHE.get(key);
+  if (hit && Date.now() - hit.t < 60_000) return hit.rows;
+  const clean = name.replace(/[*,()%"\\]/g, ' ').trim();
+  if (!clean) return [];
+  const sel = 'select=id,name,venue,city,date,time,artists,image,description,address,price,lat,lng,phone,instagram,created_at';
+  const filter = kind === 'lokali' ? `venue=ilike.${encodeURIComponent(clean)}` : `artists=ilike.${encodeURIComponent(`*${clean}*`)}`;
+  let rows = [];
+  try {
+    const r = await fetch(`${REST_URL}/events?${sel}&${filter}&order=date.desc&limit=100`, { headers: { Accept: 'application/json' } });
+    if (r.ok) rows = await r.json();
+  } catch {}
+  if (!Array.isArray(rows)) rows = [];
+  if (kind === 'artist') {
+    const low = name.toLowerCase();
+    rows = rows.filter((e) => splitArtists(e.artists).some((a) => a.toLowerCase() === low));
+  }
+  if (ENTITY_CACHE.size > 500) ENTITY_CACHE.clear();
+  ENTITY_CACHE.set(key, { t: Date.now(), rows });
+  return rows;
+}
+const mostCommon = (arr) => {
+  const c = new Map();
+  for (const x of arr) if (x) c.set(x, (c.get(x) || 0) + 1);
+  return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+};
+function fmtWhen(e, withYear = false) {
+  const [y, mo, d] = String(e.date).split('-');
+  return `${Number(d)} ${MONTHS[Number(mo) - 1] || ''}${withYear ? ' ' + y : ''}${e.time ? ' · ' + String(e.time).slice(0, 5) : ''}`;
+}
+function entityMeta(kind, name, rows) {
+  const today = new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
+  const upcoming = rows.filter((e) => e.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const past = rows.filter((e) => e.date < today).slice(0, 15);
+  const isVenue = kind === 'lokali';
+  const display = isVenue ? mostCommon(rows.map((e) => e.venue)) || name
+    : splitArtists(rows[0]?.artists).find((a) => a.toLowerCase() === name.toLowerCase()) || name;
+  const city = mostCommon(rows.map((e) => e.city));
+  const year = today.slice(0, 4);
+  const next = upcoming[0];
+  const pick = (f) => rows.find((e) => e[f])?.[f] || '';
+  const address = isVenue ? pick('address') : '';
+  const phone = isVenue ? pick('phone') : '';
+  const insta = isVenue ? String(pick('instagram')).replace(/^@/, '') : '';
+  const title = isVenue
+    ? `${display}${city && !display.toLowerCase().includes(city.toLowerCase()) ? ' ' + city : ''} — evente sonte, program & rezervime | Ku Dalim Sonte?`
+    : `${display} — koncerte ${year}, data & ku këndon | Ku Dalim Sonte?`;
+  const nextTxt = next ? `${next.name}, ${fmtWhen(next)}${isVenue ? '' : ' te ' + next.venue + ', ' + next.city}` : '';
+  const description = isVenue
+    ? (next ? `Eventi i radhës te ${display}: ${nextTxt}. ` : `Eventet te ${display}${city ? ' në ' + city : ''}. `) + 'Programi, oraret, çmimet dhe rezervim me një mesazh në WhatsApp.'
+    : (next ? `${display} këndon: ${nextTxt}. ` : `Koncertet dhe eventet e ${display} në Shqipëri. `) + 'Të gjitha datat, lokalet dhe rezervimi në WhatsApp.';
+  const li = (e) => `<li><a href="/?event=${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${isVenue ? esc(fmtWhen(e, true)) + (e.artists ? ' · ' + artistLinks(e.artists) : '') : venueLink(e.venue) + ', ' + esc(e.city) + ' · ' + esc(fmtWhen(e, true))}${e.price ? ' · ' + esc(e.price) : ''}</li>`;
+  const info = isVenue
+    ? [address && `Adresa: ${esc(address)}${city ? ', ' + esc(city) : ''}`, phone && `Rezervime: <a href="tel:${esc(String(phone).replace(/\s+/g, ''))}">${esc(phone)}</a>`, insta && `Instagram: <a href="https://www.instagram.com/${encodeURIComponent(insta)}/" rel="nofollow">@${esc(insta)}</a>`].filter(Boolean).map((t) => `<p>${t}</p>`).join('')
+    : '';
+  const others = isVenue
+    ? [...new Set(rows.flatMap((e) => splitArtists(e.artists)))].slice(0, 20)
+    : [...new Set(rows.map((e) => e.venue).filter(Boolean))].slice(0, 20);
+  const citySlugPath = Object.entries(CITY_BY_SLUG).find(([, c]) => c === city)?.[0];
+  const block = `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
+<h1>${esc(display)}${isVenue && city ? ' — ' + esc(city) : ''}: ${isVenue ? 'evente dhe program' : 'koncerte dhe evente ' + year}</h1>
+<p>${isVenue ? `Të gjitha eventet te ${esc(display)}${city ? ' në ' + esc(city) : ''}: festa, koncerte dhe DJ, me orar, çmim dhe rezervim në WhatsApp.` : `Ku këndon ${esc(display)}: datat e koncerteve, lokalet dhe rezervimi.`}</p>
+${info}
+<h2>${isVenue ? 'Eventet e ardhshme' : 'Koncertet e ardhshme'}</h2>
+${upcoming.length ? `<ul>${upcoming.map(li).join('')}</ul>` : `<p>Për momentin s'ka event të ri të publikuar. Shiko <a href="${citySlugPath ? '/' + citySlugPath : '/'}">eventet e sonte${city ? ' në ' + esc(city) : ''}</a>.</p>`}
+${past.length ? `<h2>${isVenue ? 'Eventet e kaluara' : 'Koncertet e kaluara'}</h2><ul>${past.map(li).join('')}</ul>` : ''}
+${others.length ? `<h2>${isVenue ? 'Artistë që kanë dalë këtu' : 'Lokalet ku ka kënduar'}</h2><p>${others.map((o) => isVenue ? `<a href="/artist/${encodeURIComponent(o)}">${esc(o)}</a>` : venueLink(o)).join(' · ')}</p>` : ''}
+<p>${citySlugPath ? `<a href="/${citySlugPath}">Evente sonte në ${esc(city)}</a> · ` : ''}<a href="/">Të gjitha eventet</a></p>
+</main>`;
+  return { title, description, block, upcoming };
 }
 
 async function pageHtml(pathname, eventId) {
@@ -287,6 +369,20 @@ async function pageHtml(pathname, eventId) {
     // funksion si zëvendësim: teksti i lokalit mund të ketë "$"
     h = h.replace('<div id="root"></div>', () => `<div id="root">${eventBlock(meta.event)}</div>`)
       .replace('</head>', () => `<script type="application/ld+json">${ld}</script>\n</head>`);
+  }
+  if (meta.entity) {
+    const rows = await entityEvents(meta.entity.kind, meta.entity.name);
+    if (!rows.length) {
+      h = h.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
+    } else {
+      const em = entityMeta(meta.entity.kind, meta.entity.name, rows);
+      h = h.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(em.title)}</title>`)
+        .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, () => `<meta property="og:title" content="${esc(em.title)}" />`)
+        .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${esc(em.description)}" />`)
+        .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${esc(em.description)}" />`)
+        .replace('<div id="root"></div>', () => `<div id="root">${em.block}</div>`)
+        .replace('</head>', () => `${eventsJsonLd(em.upcoming)}\n</head>`);
+    }
   }
   if (meta.events) {
     const rows = await upcomingEvents(meta.events.city);

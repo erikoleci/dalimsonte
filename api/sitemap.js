@@ -14,10 +14,13 @@ const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 
 export default async function handler(req, res) {
   const today = new Date().toISOString().slice(0, 10);
+  // Lokalet dhe artistët mbeten në sitemap edhe 120 ditë pas eventit të fundit
+  // (faqja e tyre tregon edhe eventet e kaluara), që të mos humbasin pozicionin në Google.
+  const since = new Date(Date.now() - 120 * 86400_000).toISOString().slice(0, 10);
   let events = [];
   try {
     const r = await fetch(
-      `${restBase()}/events?select=id,venue,artists,date,created_at&status=eq.approved&date=gte.${today}&order=date.asc&limit=2000`,
+      `${restBase()}/events?select=id,venue,artists,date,created_at&status=eq.approved&date=gte.${since}&order=date.asc&limit=5000`,
       { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } }
     );
     const data = await r.json();
@@ -31,7 +34,7 @@ export default async function handler(req, res) {
     ...CITIES.map((c) => ({ loc: `${SITE_URL}/${citySlug(c)}`, changefreq: 'hourly', priority: '0.9' })),
     { loc: `${SITE_URL}/en`, changefreq: 'hourly', priority: '0.9' },
     ...CITIES.map((c) => ({ loc: `${SITE_URL}/en/${citySlug(c)}`, changefreq: 'hourly', priority: '0.8' })),
-    ...events.map((e) => ({
+    ...events.filter((e) => e.date >= today).map((e) => ({
       loc: `${SITE_URL}/?event=${encodeURIComponent(e.id)}`,
       lastmod: (e.created_at || '').slice(0, 10) || undefined,
       changefreq: 'daily',
