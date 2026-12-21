@@ -21,6 +21,7 @@ interface Props {
   onGoTogether: (e: AppEvent) => void;
 }
 
+const NIGHT_TYPES = new Set(['Techno/House', 'Hip Hop / R&B', 'Latino', 'Beach Party', 'Chill / Lounge', 'Karaoke']);
 const AVATAR_COLORS = ['#ff3d7f', '#7c5cff', '#ffc94d', '#3ee08f', '#ff8a5b'];
 
 export function shareUrlFor(event: AppEvent) {
@@ -37,7 +38,7 @@ function whatsappNumber(phone: string) {
 
 export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleSave, notify, onOpenCollection, going, onToggleGoing, onGoTogether }) => {
   const { t, cat, lang } = useI18n();
-  const photos = event.gallery && event.gallery.length > 0 ? event.gallery : [event.image || FALLBACK_IMAGE];
+  const photos = event.gallery && event.gallery.length > 0 ? event.gallery : event.image ? [event.image] : [];
   const [idx, setIdx] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   useLockBody(true);
@@ -164,6 +165,15 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
           }}
           className="no-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto"
         >
+          {photos.length === 0 && (
+            <div
+              aria-hidden
+              className="relative h-full w-full shrink-0 overflow-hidden"
+              style={{ background: `radial-gradient(90% 70% at 20% 15%, rgba(${accent}, 0.75), transparent 65%), radial-gradient(80% 70% at 85% 60%, rgba(124, 92, 255, 0.6), transparent 65%), #0b0a12` }}
+            >
+              <span className="absolute right-[-6%] top-[8%] select-none text-[220px] leading-none opacity-30 blur-[1px] md:text-[300px]">{categoryIcon(event.type)}</span>
+            </div>
+          )}
           {photos.map((src, i) => (
             <img
               key={i}
@@ -237,8 +247,8 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
               ))}
             </div>
           )}
-          <button onClick={() => onOpenCollection('venue', event.venue)} className="mt-3 inline-flex items-center gap-1.5 text-white/80 underline-offset-4 hover:text-white hover:underline">
-            <Icon.Pin /> {event.venue}, {event.city} <span className="text-white/40">→</span>
+          <button onClick={() => onOpenCollection('venue', event.venue)} className="mt-3 flex max-w-full items-start gap-1.5 text-left text-white/80 underline-offset-4 hover:text-white hover:underline">
+            <Icon.Pin className="mt-0.5 h-5 w-5 shrink-0" /> <span>{event.venue}, {event.city} <span className="text-white/40">→</span></span>
           </button>
         </div>
       </div>
@@ -354,10 +364,12 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
               </a>
             </div>
           )}
-          <div className="flex items-center justify-between">
-            <span className="text-night-muted">{t('details.age')}</span>
-            <span className="font-semibold text-white">18+</span>
-          </div>
+          {NIGHT_TYPES.has(event.type) && (
+            <div className="flex items-center justify-between">
+              <span className="text-night-muted">{t('details.age')}</span>
+              <span className="font-semibold text-white">18+</span>
+            </div>
+          )}
         </section>
       </div>
 

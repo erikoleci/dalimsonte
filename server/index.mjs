@@ -267,8 +267,10 @@ async function entityEvents(kind, name) {
   const key = `${kind}:${name.toLowerCase()}`;
   const hit = ENTITY_CACHE.get(key);
   if (hit && Date.now() - hit.t < 60_000) return hit.rows;
-  const clean = name.replace(/[*,()%"\\]/g, ' ').trim();
-  if (!clean) return [];
+  // Shenjat që PostgREST s'i pranon në filtër zëvendësohen me "_" (një shkronjë e çfarëdoshme te ilike),
+  // që "Shkodra n'Fest (sheshi i qytetit)" të gjejë veten.
+  const clean = name.replace(/[*,()%"\\]/g, '_').trim();
+  if (!clean.replace(/_/g, '')) return [];
   const sel = 'select=id,name,venue,city,date,time,artists,image,description,address,price,lat,lng,phone,instagram,created_at';
   const filter = kind === 'lokali' ? `venue=ilike.${encodeURIComponent(clean)}` : `artists=ilike.${encodeURIComponent(`*${clean}*`)}`;
   let rows = [];
