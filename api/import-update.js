@@ -5,7 +5,7 @@ import { enforceRateLimit, hasImportToken, requirePost, sbWriteTolerant } from '
 import { validateEventInput } from './_lib/events.js';
 
 const ID_RE = /^[a-zA-Z0-9-]{8,64}$/;
-const ALLOWED = ['gallery', 'name', 'artists', 'time', 'price', 'description'];
+const ALLOWED = ['gallery', 'name', 'artists', 'time', 'price', 'description', 'venue', 'address'];
 
 export default async function handler(req, res) {
   if (!requirePost(req, res)) return;
