@@ -30,7 +30,9 @@ export function setMeta({ title, description, path }: { title?: string; descript
   setTag('meta[name="description"]', meta('description'), 'content', d);
   setTag('meta[property="og:title"]', meta('og:title', true), 'content', t);
   setTag('meta[property="og:description"]', meta('og:description', true), 'content', d);
-  const url = `${SITE_URL}${path ?? window.location.pathname}`;
+  // Një link eventi (/?event=ID) mban canonical-in e vet edhe kur faqja pas tij rifreskon meta-n.
+  const ev = new URLSearchParams(window.location.search).get('event');
+  const url = `${SITE_URL}${path ?? (ev ? `${window.location.pathname}?event=${encodeURIComponent(ev)}` : window.location.pathname)}`;
   setTag('link[rel="canonical"]', () => {
     const l = document.createElement('link');
     l.rel = 'canonical';
