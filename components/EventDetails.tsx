@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AppEvent } from '../types';
 import { categoryIcon, useI18n } from '../lib/i18n';
-import { buildICS, liveStatus, longDate, relativeLabel } from '../lib/dates';
+import { buildICS, liveStatus, longDate, relativeLabel, tonightYMD } from '../lib/dates';
 import { makeStoryImage, posterColor } from '../lib/visuals';
 import { eventJsonLd, setJsonLd, setMeta } from '../lib/seo';
 import { eventPath } from '../shared/slug.js';
@@ -238,6 +238,9 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
               </span>
             )}
           </div>
+          {event.date < tonightYMD() && (
+            <p className="mb-3 inline-block rounded-full bg-white/10 px-3 py-1 text-sm font-bold text-white/80">Ky event ka përfunduar</p>
+          )}
           <h1 className="font-display text-3xl font-bold leading-[1.05] text-white [text-wrap:balance] md:text-5xl">{event.name}</h1>
           {event.artists && (
             <div className="mt-3 flex flex-wrap gap-2">
