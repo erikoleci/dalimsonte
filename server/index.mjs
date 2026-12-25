@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rateLimit, getClientIp, requireAdmin } from '../api/_lib/security.js';
 import { eventSchema } from '../shared/event-schema.js';
 import { splitArtists } from '../shared/concierge-text.js';
+import { eventPath, eventKeyFromSlug, venueSlug, artistSlug } from '../shared/slug.js';
 import { initStats, recordHit, statsSummary } from './stats.mjs';
 import { CITY_BY_SLUG, SITE_URL as DEFAULT_SITE } from '../shared/constants.js';
 
@@ -155,6 +156,9 @@ function metaFor(pathname) {
     return { path: `/en/${m[1]}`, alt: `/${m[1]}`, lang: 'en', events: { city }, title: `Things to do tonight in ${city}: parties & events — Ku Dalim Sonte?`,
       description: `Nightlife in ${city}, Albania: parties, concerts and DJ events posted by venues. Reserve with one WhatsApp message.` };
   }
+  if ((m = /^(\/en)?\/event\/([^/]+)$/.exec(clean))) {
+    return { eventSlug: m[2], lang: m[1] ? 'en' : 'sq' };
+  }
   if (clean === '/publiko') {
     return { path: clean, title: 'Publiko eventin falas — Ku Dalim Sonte?',
       description: 'Ke lokal? Publiko festën, koncertin ose eventin falas dhe merr rezervime në WhatsApp.' };
@@ -193,10 +197,10 @@ async function upcomingEvents(city) {
   SSR_CACHE.set(key, { t: Date.now(), rows });
   return rows;
 }
-const venueLink = (v) => (v ? `<a href="/lokali/${encodeURIComponent(v)}">${esc(v)}</a>` : '');
+const venueLink = (v) => (v ? `<a href="/lokali/${venueSlug(v)}">${esc(v)}</a>` : '');
 const artistLinks = (a) => {
   const list = splitArtists(a);
-  return list.length ? list.map((x) => `<a href="/artist/${encodeURIComponent(x)}">${esc(x)}</a>`).join(', ') : esc(a || '');
+  return list.length ? list.map((x) => `<a href="/artist/${artistSlug(x)}">${esc(x)}</a>`).join(', ') : esc(a || '');
 };
 const MONTHS = ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'kor', 'gus', 'sht', 'tet', 'nën', 'dhj'];
 const EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -206,7 +210,7 @@ function ssrBlock(rows, city, lang = 'sq') {
   const items = rows.map((e) => {
     const [y, mo, d] = String(e.date).split('-');
     const when = `${Number(d)} ${(en ? EN : MONTHS)[Number(mo) - 1] || ''}${e.time ? ' · ' + String(e.time).slice(0, 5) : ''}`;
-    return `<li><a href="/?event=${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${venueLink(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + artistLinks(e.artists) : ''}</li>`;
+    return `<li><a href="${eventPath(e)}">${esc(e.name)}</a> — ${venueLink(e.venue)}, ${esc(e.city)} · ${esc(when)}${e.artists ? ' · ' + artistLinks(e.artists) : ''}</li>`;
   }).join('');
   return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
 <h1>${en ? 'Things to do tonight' : 'Ku Dalim Sonte? — Evente sonte'}${esc(where)}</h1>
@@ -228,7 +232,7 @@ function eventsJsonLd(rows) {
   return `<script type="application/ld+json">${JSON.stringify(list).replace(/</g, '\\u003c')}</script>`;
 }
 
-// Një event i vetëm (/?event=ID). PostgREST anon kthen vetëm eventet e aprovuara.
+// Një event i vetëm. PostgREST anon kthen vetëm eventet e aprovuara.
 async function oneEvent(id) {
   if (!/^[A-Za-z0-9-]{1,64}$/.test(id || '')) return null;
   try {
@@ -238,54 +242,90 @@ async function oneEvent(id) {
     return null;
   }
 }
-// Faqja e eventit: canonical i vetin (si në sitemap), jo ai i faqes kryesore.
+// /event/<…>-a50e68a1 → eventi me UUID që nis me a50e68a1
+async function eventByKey(key) {
+  if (!/^[0-9a-f]{8}$/.test(key || '')) return null;
+  try {
+    const r = await fetch(`${REST_URL}/events?select=*&id=gte.${key}-0000-0000-0000-000000000000&id=lte.${key}-ffff-ffff-ffff-ffffffffffff&limit=2`, { headers: { Accept: 'application/json' } });
+    const rows = r.ok ? await r.json() : [];
+    return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  } catch {
+    return null;
+  }
+}
+const todayYMD = () => new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
+const MONTHS_LONG = ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor'];
+const daysAgo = (ymd) => Math.floor((Date.parse(todayYMD()) - Date.parse(ymd)) / 86400_000);
+// Faqja e eventit: canonical /event/<slug>, titull me qytet e datë, foto e posterit për ndarjet.
 function eventMeta(e) {
-  const [, mo, d] = String(e.date).split('-');
-  const when = [`${Number(d)} ${MONTHS[Number(mo) - 1] || ''}`, e.time && String(e.time).slice(0, 5), e.city, e.price].filter(Boolean).join(' · ');
+  const [y, mo, d] = String(e.date).split('-');
+  const dateTxt = `${Number(d)} ${MONTHS_LONG[Number(mo) - 1] || ''} ${y}`;
+  const when = [dateTxt, e.time && String(e.time).slice(0, 5), e.price].filter(Boolean).join(' · ');
+  const venuePart = e.name.toLowerCase().includes(String(e.venue || '').toLowerCase()) ? e.city : `${e.venue}, ${e.city}`;
+  const past = e.date < todayYMD();
+  const desc = String(e.description || '').replace(/\s+/g, ' ').trim();
   return {
-    path: `/?event=${encodeURIComponent(e.id)}`,
-    title: `${e.name} · ${e.venue}`,
-    description: `${when}. ${String(e.description || '').slice(0, 140)}`,
+    path: eventPath(e),
+    title: `${e.name} – ${venuePart} · ${dateTxt} | Ku Dalim Sonte?`,
+    description: `${past ? 'Ka përfunduar · ' : ''}${e.venue}, ${e.city} · ${when}.${desc ? ' ' + desc.slice(0, 120) : ''}${past ? "" : " Rezervo në WhatsApp."}`.slice(0, 300),
+    image: (/^https:\/\//.test(e.image || '') && e.image) || (e.gallery_urls || []).find((u) => /^https:\/\//.test(u)) || '',
+    noindex: past && daysAgo(e.date) > 60,
     event: e,
   };
 }
-function eventBlock(e) {
+function breadcrumbLd(items) {
+  return {
+    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${url}` })),
+  };
+}
+function citySlugOf(city) {
+  return Object.entries(CITY_BY_SLUG).find(([, c]) => c === city)?.[0] || '';
+}
+function eventBlock(e, related) {
   const [y, mo, d] = String(e.date).split('-');
-  const when = [`${Number(d)} ${MONTHS[Number(mo) - 1] || ''} ${y}`, e.time && String(e.time).slice(0, 5)].filter(Boolean).join(' · ');
+  const when = [`${Number(d)} ${MONTHS_LONG[Number(mo) - 1] || ''} ${y}`, e.time && String(e.time).slice(0, 5)].filter(Boolean).join(' · ');
   const line = (t) => (t ? `<p>${esc(t)}</p>` : '');
+  const past = e.date < todayYMD();
+  const cs = citySlugOf(e.city);
+  const rel = related.length
+    ? `<h2>${past ? 'Eventet e ardhshme' : 'Evente të tjera'}${e.city ? ' në ' + esc(e.city) : ''}</h2><ul>${related.map((r) => `<li><a href="${eventPath(r)}">${esc(r.name)}</a> — ${venueLink(r.venue)} · ${esc(fmtWhen(r))}</li>`).join('')}</ul>`
+    : '';
   return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
+<nav><a href="/">Ku Dalim Sonte?</a>${cs ? ` › <a href="/${cs}">${esc(e.city)}</a>` : ''}${e.venue ? ` › ${venueLink(e.venue)}` : ''}</nav>
+${past ? '<p><strong>Ky event ka përfunduar.</strong></p>' : ''}
 <h1>${esc(e.name)}</h1>
-<p>${venueLink(e.venue)}, ${esc(e.city)} · ${esc(when)}</p>${e.artists ? `<p>${artistLinks(e.artists)}</p>` : ''}${line(e.price)}${line(e.description)}
-<p><a href="/">Të gjitha eventet</a></p>
+<p>${venueLink(e.venue)}, ${esc(e.city)} · ${esc(when)}</p>${e.address ? line('Adresa: ' + e.address) : ''}${e.artists ? `<p>${artistLinks(e.artists)}</p>` : ''}${line(e.price)}${line(e.description)}
+${rel}
+<p>${cs ? `<a href="/${cs}">Evente sonte në ${esc(e.city)}</a> · ` : ''}<a href="/">Të gjitha eventet</a></p>
 </main>`;
 }
 
 // Faqet e lokaleve dhe artistëve: eventet e vërteta (të ardhshme + të kaluara) direkt në HTML,
 // që Google t'i lexojë pa JavaScript. Njerëzit i kërkojnë kryesisht me emrin e lokalit/artistit.
-const ENTITY_CACHE = new Map();
-async function entityEvents(kind, name) {
-  const key = `${kind}:${name.toLowerCase()}`;
-  const hit = ENTITY_CACHE.get(key);
-  if (hit && Date.now() - hit.t < 60_000) return hit.rows;
-  // Shenjat që PostgREST s'i pranon në filtër zëvendësohen me "_" (një shkronjë e çfarëdoshme te ilike),
-  // që "Shkodra n'Fest (sheshi i qytetit)" të gjejë veten.
-  const clean = name.replace(/[*,()%"\\]/g, '_').trim();
-  if (!clean.replace(/_/g, '')) return [];
-  const sel = 'select=id,name,venue,city,date,time,artists,image,description,address,price,lat,lng,phone,instagram,created_at';
-  const filter = kind === 'lokali' ? `venue=ilike.${encodeURIComponent(clean)}` : `artists=ilike.${encodeURIComponent(`*${clean}*`)}`;
+let ALL_CACHE = { t: 0, rows: [] };
+async function allEvents() {
+  if (Date.now() - ALL_CACHE.t < 120_000) return ALL_CACHE.rows;
+  const sel = 'select=id,name,venue,city,date,time,artists,image,gallery_urls,description,address,price,lat,lng,phone,instagram,created_at';
   let rows = [];
   try {
-    const r = await fetch(`${REST_URL}/events?${sel}&${filter}&order=date.desc&limit=100`, { headers: { Accept: 'application/json' } });
+    const r = await fetch(`${REST_URL}/events?${sel}&order=date.desc&limit=5000`, { headers: { Accept: 'application/json' } });
     if (r.ok) rows = await r.json();
   } catch {}
   if (!Array.isArray(rows)) rows = [];
-  if (kind === 'artist') {
-    const low = name.toLowerCase();
-    rows = rows.filter((e) => splitArtists(e.artists).some((a) => a.toLowerCase() === low));
-  }
-  if (ENTITY_CACHE.size > 500) ENTITY_CACHE.clear();
-  ENTITY_CACHE.set(key, { t: Date.now(), rows });
+  ALL_CACHE = { t: Date.now(), rows };
   return rows;
+}
+async function entityEvents(kind, slug) {
+  const rows = await allEvents();
+  return kind === 'lokali'
+    ? rows.filter((e) => venueSlug(e.venue) === slug)
+    : rows.filter((e) => splitArtists(e.artists).some((a) => artistSlug(a) === slug));
+}
+// Artisti merr faqe të indeksueshme vetëm kur është kryesori i një eventi ose ka ≥ 2 evente
+// (DJ-të rezidentë dhe emrat e cunguar nuk krijojnë faqe të holla).
+function artistQualifies(slug, rows) {
+  return rows.length >= 2 || rows.some((e) => artistSlug(splitArtists(e.artists)[0] || '') === slug);
 }
 const mostCommon = (arr) => {
   const c = new Map();
@@ -302,7 +342,7 @@ function entityMeta(kind, name, rows) {
   const past = rows.filter((e) => e.date < today).slice(0, 15);
   const isVenue = kind === 'lokali';
   const display = isVenue ? mostCommon(rows.map((e) => e.venue)) || name
-    : splitArtists(rows[0]?.artists).find((a) => a.toLowerCase() === name.toLowerCase()) || name;
+    : mostCommon(rows.flatMap((e) => splitArtists(e.artists)).filter((a) => artistSlug(a) === name)) || name;
   const city = mostCommon(rows.map((e) => e.city));
   const year = today.slice(0, 4);
   const next = upcoming[0];
@@ -317,7 +357,7 @@ function entityMeta(kind, name, rows) {
   const description = isVenue
     ? (next ? `Eventi i radhës te ${display}: ${nextTxt}. ` : `Eventet te ${display}${city ? ' në ' + city : ''}. `) + 'Programi, oraret, çmimet dhe rezervim me një mesazh në WhatsApp.'
     : (next ? `${display} këndon: ${nextTxt}. ` : `Koncertet dhe eventet e ${display} në Shqipëri. `) + 'Të gjitha datat, lokalet dhe rezervimi në WhatsApp.';
-  const li = (e) => `<li><a href="/?event=${encodeURIComponent(e.id)}">${esc(e.name)}</a> — ${isVenue ? esc(fmtWhen(e, true)) + (e.artists ? ' · ' + artistLinks(e.artists) : '') : venueLink(e.venue) + ', ' + esc(e.city) + ' · ' + esc(fmtWhen(e, true))}${e.price ? ' · ' + esc(e.price) : ''}</li>`;
+  const li = (e) => `<li><a href="${eventPath(e)}">${esc(e.name)}</a> — ${isVenue ? esc(fmtWhen(e, true)) + (e.artists ? ' · ' + artistLinks(e.artists) : '') : venueLink(e.venue) + ', ' + esc(e.city) + ' · ' + esc(fmtWhen(e, true))}${e.price ? ' · ' + esc(e.price) : ''}</li>`;
   const info = isVenue
     ? [address && `Adresa: ${esc(address)}${city ? ', ' + esc(city) : ''}`, phone && `Rezervime: <a href="tel:${esc(String(phone).replace(/\s+/g, ''))}">${esc(phone)}</a>`, insta && `Instagram: <a href="https://www.instagram.com/${encodeURIComponent(insta)}/" rel="nofollow">@${esc(insta)}</a>`].filter(Boolean).map((t) => `<p>${t}</p>`).join('')
     : '';
@@ -332,66 +372,140 @@ ${info}
 <h2>${isVenue ? 'Eventet e ardhshme' : 'Koncertet e ardhshme'}</h2>
 ${upcoming.length ? `<ul>${upcoming.map(li).join('')}</ul>` : `<p>Për momentin s'ka event të ri të publikuar. Shiko <a href="${citySlugPath ? '/' + citySlugPath : '/'}">eventet e sonte${city ? ' në ' + esc(city) : ''}</a>.</p>`}
 ${past.length ? `<h2>${isVenue ? 'Eventet e kaluara' : 'Koncertet e kaluara'}</h2><ul>${past.map(li).join('')}</ul>` : ''}
-${others.length ? `<h2>${isVenue ? 'Artistë që kanë dalë këtu' : 'Lokalet ku ka kënduar'}</h2><p>${others.map((o) => isVenue ? `<a href="/artist/${encodeURIComponent(o)}">${esc(o)}</a>` : venueLink(o)).join(' · ')}</p>` : ''}
+${others.length ? `<h2>${isVenue ? 'Artistë që kanë dalë këtu' : 'Lokalet ku ka kënduar'}</h2><p>${others.map((o) => isVenue ? `<a href="/artist/${artistSlug(o)}">${esc(o)}</a>` : venueLink(o)).join(' · ')}</p>` : ''}
 <p>${citySlugPath ? `<a href="/${citySlugPath}">Evente sonte në ${esc(city)}</a> · ` : ''}<a href="/">Të gjitha eventet</a></p>
 </main>`;
   return { title, description, block, upcoming };
 }
 
+const NOT_FOUND_BLOCK = `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
+<h1>Faqja nuk u gjet</h1><p>Kjo faqe nuk ekziston ose eventi është hequr.</p>
+<p><a href="/">Eventet sonte</a> · <a href="/tirane">Tiranë</a> · <a href="/durres">Durrës</a> · <a href="/vlore">Vlorë</a> · <a href="/shkoder">Shkodër</a> · <a href="/sarande">Sarandë</a> · <a href="/publiko">Publiko eventin falas</a></p></main>`;
+
+async function indexHtml() {
+  if (INDEX_HTML === null) INDEX_HTML = await fsp.readFile(path.join(DIST, 'index.html'), 'utf8').catch(() => '');
+  return INDEX_HTML;
+}
+async function notFoundPage() {
+  const base = await indexHtml();
+  if (!base) return { status: 404, html: 'Not found' };
+  const h = base.replace(/<title>[^<]*<\/title>/, '<title>Faqja nuk u gjet — Ku Dalim Sonte?</title>')
+    .replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, '')
+    .replace('</head>', '<meta name="robots" content="noindex" />\n</head>')
+    .replace('<div id="root"></div>', () => `<div id="root">${NOT_FOUND_BLOCK}</div>`);
+  return { status: 404, html: h };
+}
+const setTagContent = (h, re, tag) => (re.test(h) ? h.replace(re, () => tag) : h.replace('</head>', () => `${tag}\n</head>`));
+
+// Kthen { status, html } ose { status: 301, location } ose null (s'është faqe e aplikacionit).
 async function pageHtml(pathname, eventId) {
   let meta = metaFor(pathname);
-  if (eventId && meta?.events) {
-    const e = await oneEvent(eventId);
-    if (e) meta = eventMeta(e);
-  }
   if (!meta) return null;
-  if (INDEX_HTML === null) INDEX_HTML = await fsp.readFile(path.join(DIST, 'index.html'), 'utf8').catch(() => '');
-  if (!INDEX_HTML) return null;
+  // Lidhjet e vjetra /?event=<uuid> → 301 te URL-ja e pastër e eventit.
+  if (eventId && meta.events) {
+    const e = await oneEvent(eventId);
+    if (e) return { status: 301, location: eventPath(e) };
+  }
+  let related = [];
+  if (meta.eventSlug) {
+    const e = await eventByKey(eventKeyFromSlug(meta.eventSlug));
+    if (!e) return notFoundPage();
+    const want = eventPath(e);
+    if (`/event/${meta.eventSlug}` !== want) return { status: 301, location: want };
+    meta = eventMeta(e);
+    const up = (await upcomingEvents(e.city)).filter((r) => r.id !== e.id);
+    related = [...up.filter((r) => r.venue === e.venue), ...up.filter((r) => r.venue !== e.venue)].slice(0, 6);
+  }
+  // Lokali/artisti: emrat e vjetër (me hapësira, shkronja të mëdha) → 301 te slug-u.
+  if (meta.entity) {
+    const slug = meta.entity.kind === 'lokali' ? venueSlug(meta.entity.name) : artistSlug(meta.entity.name);
+    if (!slug) return notFoundPage();
+    if (slug !== meta.entity.name) return { status: 301, location: `/${meta.entity.kind}/${slug}` };
+  }
+  const base = await indexHtml();
+  if (!base) return null;
   const url = `${SITE}${meta.path}`;
-  let h = INDEX_HTML.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, () => `<link rel="canonical" href="${esc(url)}" />`)
+  let h = base.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, () => `<link rel="canonical" href="${esc(url)}" />`)
     .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, () => `<meta property="og:url" content="${esc(url)}" />`);
-  if (meta.title) {
-    h = h.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)}</title>`)
-      .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, () => `<meta property="og:title" content="${esc(meta.title)}" />`);
-  }
-  if (meta.description) {
-    h = h.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${esc(meta.description)}" />`)
-      .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${esc(meta.description)}" />`);
-  }
-  if (meta.noindex) h = h.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
+  const setTitle = (t) => {
+    h = h.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(t)}</title>`)
+      .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, () => `<meta property="og:title" content="${esc(t)}" />`)
+      .replace(/<meta name="twitter:title" content="[^"]*"\s*\/?>/, () => `<meta name="twitter:title" content="${esc(t)}" />`);
+  };
+  const setDesc = (d) => {
+    h = h.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${esc(d)}" />`)
+      .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${esc(d)}" />`)
+      .replace(/<meta name="twitter:description" content="[^"]*"\s*\/?>/, () => `<meta name="twitter:description" content="${esc(d)}" />`);
+  };
+  const setImage = (img) => {
+    h = h.replace(/<meta property="og:image" content="[^"]*"\s*\/?>/, () => `<meta property="og:image" content="${esc(img)}" />`)
+      .replace(/<meta property="og:image:width" content="[^"]*"\s*\/?>\s*/, '')
+      .replace(/<meta property="og:image:height" content="[^"]*"\s*\/?>\s*/, '')
+      .replace(/<meta name="twitter:image" content="[^"]*"\s*\/?>/, () => `<meta name="twitter:image" content="${esc(img)}" />`);
+  };
+  const addHead = (x) => { h = h.replace('</head>', () => `${x}\n</head>`); };
+  const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
+  if (meta.title) setTitle(meta.title);
+  if (meta.description) setDesc(meta.description);
+  if (meta.noindex) addHead('<meta name="robots" content="noindex" />');
   if (meta.alt !== undefined) {
     const sq = `${SITE}${meta.alt || '/'}`;
     const en = `${SITE}/en${meta.alt}`;
-    const links = [['sq', sq], ['en', en], ['x-default', en]].map(([l, u]) => `<link rel="alternate" hreflang="${l}" href="${esc(u)}" />`).join('\n');
-    h = h.replace('</head>', () => `${links}\n</head>`);
+    addHead([['sq', sq], ['en', en], ['x-default', sq]].map(([l, u]) => `<link rel="alternate" hreflang="${l}" href="${esc(u)}" />`).join('\n'));
   }
   if (meta.lang === 'en') h = h.replace('<html lang="sq">', '<html lang="en">').replace('content="sq_AL"', 'content="en_GB"');
   if (meta.event) {
-    const ld = JSON.stringify(eventSchema(meta.event, SITE)).replace(/</g, '\\u003c');
-    // funksion si zëvendësim: teksti i lokalit mund të ketë "$"
-    h = h.replace('<div id="root"></div>', () => `<div id="root">${eventBlock(meta.event)}</div>`)
-      .replace('</head>', () => `<script type="application/ld+json">${ld}</script>\n</head>`);
+    const e = meta.event;
+    if (meta.image) setImage(meta.image);
+    h = setTagContent(h, /<meta property="og:type" content="[^"]*"\s*\/?>/, '<meta property="og:type" content="article" />');
+    const cs = citySlugOf(e.city);
+    const crumbs = [['Ku Dalim Sonte?', '/'], ...(cs ? [[e.city, `/${cs}`]] : []), ...(e.venue ? [[e.venue, `/lokali/${venueSlug(e.venue)}`]] : []), [e.name, eventPath(e)]];
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${eventBlock(e, related)}</div>`);
+    addHead(ld(eventSchema(e, SITE)));
+    addHead(ld(breadcrumbLd(crumbs)));
   }
   if (meta.entity) {
-    const rows = await entityEvents(meta.entity.kind, meta.entity.name);
-    if (!rows.length) {
-      h = h.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
-    } else {
-      const em = entityMeta(meta.entity.kind, meta.entity.name, rows);
-      h = h.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(em.title)}</title>`)
-        .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, () => `<meta property="og:title" content="${esc(em.title)}" />`)
-        .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${esc(em.description)}" />`)
-        .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${esc(em.description)}" />`)
-        .replace('<div id="root"></div>', () => `<div id="root">${em.block}</div>`)
-        .replace('</head>', () => `${eventsJsonLd(em.upcoming)}\n</head>`);
+    const { kind, name } = meta.entity;
+    const rows = await entityEvents(kind, name);
+    if (!rows.length) return notFoundPage();
+    const em = entityMeta(kind, name, rows);
+    setTitle(em.title);
+    setDesc(em.description);
+    if (kind === 'artist' && !artistQualifies(name, rows)) addHead('<meta name="robots" content="noindex" />');
+    const img = em.upcoming.find((e) => /^https:\/\//.test(e.image || ''))?.image || rows.find((e) => /^https:\/\//.test(e.image || ''))?.image;
+    if (img) setImage(img);
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${em.block}</div>`);
+    addHead(eventsJsonLd(em.upcoming));
+    const city = mostCommon(rows.map((e) => e.city));
+    const cs = citySlugOf(city);
+    addHead(ld(breadcrumbLd([['Ku Dalim Sonte?', '/'], ...(cs ? [[city, `/${cs}`]] : []), [kind === 'lokali' ? mostCommon(rows.map((e) => e.venue)) : name, `/${kind}/${name}`]])));
+    if (kind === 'lokali') {
+      const pick = (f) => rows.find((e) => e[f])?.[f] || '';
+      const vname = mostCommon(rows.map((e) => e.venue));
+      const lat = rows.find((e) => typeof e.lat === 'number')?.lat;
+      const lng = rows.find((e) => typeof e.lng === 'number')?.lng;
+      // Vetëm të dhëna që i kemi nga eventet (pa shpikur orare apo vlerësime).
+      addHead(ld({
+        '@context': 'https://schema.org', '@type': 'LocalBusiness', name: vname, url: `${SITE}/lokali/${name}`,
+        address: { '@type': 'PostalAddress', ...(pick('address') ? { streetAddress: pick('address') } : {}), addressLocality: city, addressCountry: 'AL' },
+        ...(pick('phone') ? { telephone: pick('phone') } : {}),
+        ...(typeof lat === 'number' && typeof lng === 'number' ? { geo: { '@type': 'GeoCoordinates', latitude: lat, longitude: lng } } : {}),
+        ...(img ? { image: img } : {}),
+        ...(pick('instagram') ? { sameAs: [`https://www.instagram.com/${String(pick('instagram')).replace(/^@/, '')}/`] } : {}),
+      }));
     }
   }
   if (meta.events) {
     const rows = await upcomingEvents(meta.events.city);
-    h = h.replace('<div id="root"></div>', () => `<div id="root">${ssrBlock(rows, meta.events.city, meta.lang)}</div>`)
-      .replace('</head>', () => `${eventsJsonLd(rows)}\n</head>`);
+    // Qytet pa asnjë event të ardhshëm dhe pa evente në 60 ditët e fundit → s'indeksohet (faqe e hollë).
+    if (meta.events.city && !rows.length) {
+      const recent = (await allEvents()).some((e) => e.city === meta.events.city && daysAgo(e.date) <= 60);
+      if (!recent) addHead('<meta name="robots" content="noindex" />');
+    }
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${ssrBlock(rows, meta.events.city, meta.lang)}</div>`);
+    addHead(eventsJsonLd(rows));
   }
-  return h;
+  return { status: 200, html: h };
 }
 
 async function serveStatic(req, res, pathname, eventId) {
@@ -401,14 +515,17 @@ async function serveStatic(req, res, pathname, eventId) {
   if (!file.startsWith(DIST)) return res.status(403).end();
   const isAsset = pathname.startsWith('/assets/');
   if (pathname !== '/' && (await serveFile(res, file, isAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'))) return;
-  if (pathname === '/' || CITY_RE.test(pathname) || SPA_RE.test(pathname) || !path.extname(pathname)) {
-    const html = await pageHtml(pathname, eventId);
-    if (html) {
-      res.setHeader('Content-Type', MIME['.html']);
-      res.setHeader('Cache-Control', 'no-cache');
-      return res.end(html);
+  if (!path.extname(pathname) || pathname === '/') {
+    const page = (await pageHtml(pathname, eventId)) || (await notFoundPage());
+    if (page.status === 301) {
+      res.setHeader('Location', page.location);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.status(301).end();
     }
-    return serveFile(res, path.join(DIST, 'index.html'), 'no-cache');
+    res.statusCode = page.status;
+    res.setHeader('Content-Type', MIME['.html']);
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.end(page.html);
   }
   res.status(404).send('Not found');
 }

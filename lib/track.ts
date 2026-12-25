@@ -19,7 +19,7 @@ function isOwner(): boolean {
 
 function pageKey(): string {
   const u = new URL(location.href);
-  return u.searchParams.get('event') ? '/ (event)' : u.pathname;
+  return u.searchParams.get('event') || u.pathname.startsWith('/event/') ? '/ (event)' : u.pathname;
 }
 
 let last = '';

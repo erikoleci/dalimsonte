@@ -1,11 +1,12 @@
-// Venue profile (#/lokali/<name>) and artist page (#/artist/<name>).
+// Faqja e lokalit (/lokali/<slug>) dhe e artistit (/artist/<slug>).
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AppEvent } from '../types';
 import { useI18n } from '../lib/i18n';
 import { tonightYMD } from '../lib/dates';
-import { normalize, splitArtists } from '../lib/text';
+import { splitArtists } from '../lib/text';
 import { posterColor } from '../lib/visuals';
 import { setMeta } from '../lib/seo';
+import { venueSlug, artistSlug } from '../shared/slug.js';
 import { EventCard, FALLBACK_IMAGE } from './EventCard';
 import { Icon } from './ui';
 
@@ -22,14 +23,14 @@ interface Props {
 
 export const CollectionPage: React.FC<Props> = ({ kind, name, events, savedIds, onOpen, onToggleSave, onBack, notify }) => {
   const { t } = useI18n();
-  const key = normalize(name);
+  const key = kind === 'venue' ? venueSlug(name) : artistSlug(name);
   const tonight = tonightYMD();
 
   const list = useMemo(
     () =>
       events
         .filter((e) => e.date >= tonight)
-        .filter((e) => (kind === 'venue' ? normalize(e.venue) === key : splitArtists(e.artists).some((a) => normalize(a) === key)))
+        .filter((e) => (kind === 'venue' ? venueSlug(e.venue) === key : splitArtists(e.artists).some((a) => artistSlug(a) === key)))
         .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '22:00').localeCompare(b.time || '22:00')),
     [events, kind, key, tonight]
   );
@@ -37,13 +38,13 @@ export const CollectionPage: React.FC<Props> = ({ kind, name, events, savedIds, 
   // Use the nicest casing we can find in the data
   const displayName = useMemo(() => {
     for (const e of events) {
-      if (kind === 'venue' && normalize(e.venue) === key) return e.venue;
-      if (kind === 'artist') for (const a of splitArtists(e.artists)) if (normalize(a) === key) return a;
+      if (kind === 'venue' && venueSlug(e.venue) === key) return e.venue;
+      if (kind === 'artist') for (const a of splitArtists(e.artists)) if (artistSlug(a) === key) return a;
     }
     return name;
   }, [events, kind, key, name]);
 
-  const cover = list[0]?.image || events.find((e) => (kind === 'venue' ? normalize(e.venue) === key : false))?.image || FALLBACK_IMAGE;
+  const cover = list[0]?.image || events.find((e) => (kind === 'venue' ? venueSlug(e.venue) === key : false))?.image || FALLBACK_IMAGE;
   const instagram = kind === 'venue' ? list.find((e) => e.instagram)?.instagram : undefined;
   const cities = Array.from(new Set(list.map((e) => e.city)));
   const [accent, setAccent] = useState('255, 61, 127');

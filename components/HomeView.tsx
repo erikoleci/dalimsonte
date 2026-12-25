@@ -73,7 +73,7 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
   // SEO: title/description follow the URL language (/en/…), not the UI toggle or the browser's.
   useEffect(() => {
     // Linku i një eventi: titullin dhe canonical-in i jep serveri / EventDetails, jo faqja kryesore.
-    if (new URLSearchParams(window.location.search).get('event')) return;
+    if (new URLSearchParams(window.location.search).get('event') || window.location.pathname.startsWith('/event/')) return;
     const en = /^\/en(\/|$)/.test(window.location.pathname);
     if (routeCity) {
       setMeta({

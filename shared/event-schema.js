@@ -2,6 +2,8 @@
 // Fushat e rekomanduara: organizer, offers, endDate, performer. Asgjë e shpikur:
 // çmimi vendoset vetëm kur dihet (numër ose "Falas"), performer vetëm kur ka artistë.
 
+import { eventPath, venueSlug, artistSlug } from './slug.js';
+
 function priceInfo(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
@@ -19,12 +21,14 @@ export function eventSchema(e, siteUrl) {
   const startDate = time ? `${e.date}T${time}:00+01:00` : e.date;
   // Mbarimi: lokalet nuk e japin orën e mbarimit, prandaj vendoset vetëm data (pa orë të shpikur).
   const endDate = e.date;
-  const url = `${site}/?event=${encodeURIComponent(e.id)}`; // canonical; /e/<id> është vetëm për ndarje (bën redirect)
-  const venueUrl = `${site}/lokali/${encodeURIComponent(e.venue || '')}`;
+  const url = `${site}${eventPath(e)}`; // canonical; /?event=<id> dhe /e/<id> bëjnë 301 këtu
+  const venueUrl = `${site}/lokali/${venueSlug(e.venue || '')}`;
+  const past = String(e.date || '') < new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
   const price = priceInfo(e.price);
   // validFrom = kur u publikua eventi te faqja (data e vërtetë, jo e shpikur).
   const created = e.createdAt || e.created_at;
   const validFrom = created && !Number.isNaN(Date.parse(created)) ? new Date(created).toISOString() : null;
+  const images = [...new Set([e.image, ...(e.gallery_urls || e.gallery || [])].filter((u) => /^https?:\/\//.test(u || '')))].slice(0, 4);
   const artists = String(e.artists || '').split(',').map((s) => s.trim()).filter(Boolean);
   const place = {
     '@type': 'Place',
@@ -42,18 +46,23 @@ export function eventSchema(e, siteUrl) {
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     location: place,
-    ...(e.image ? { image: [e.image] } : {}),
+    ...(images.length ? { image: images } : {}),
     description: String(e.description || `${e.name} te ${e.venue}, ${e.city}.`).slice(0, 300),
     organizer: { '@type': 'Organization', name: e.venue, url: venueUrl },
     ...(artists.length
-      ? { performer: artists.map((name) => ({ '@type': 'PerformingGroup', name, url: `${site}/artist/${encodeURIComponent(name)}` })) }
+      ? { performer: artists.map((name) => ({ '@type': 'PerformingGroup', name, url: `${site}/artist/${artistSlug(name)}` })) }
       : {}),
-    offers: {
-      '@type': 'Offer',
-      url,
-      availability: 'https://schema.org/InStock',
-      ...(validFrom ? { validFrom } : {}),
-      ...(price || {}),
-    },
+    // Eventi i kaluar s'ka më ofertë "në shitje".
+    ...(past
+      ? {}
+      : {
+          offers: {
+            '@type': 'Offer',
+            url,
+            availability: 'https://schema.org/InStock',
+            ...(validFrom ? { validFrom } : {}),
+            ...(price || {}),
+          },
+        }),
   };
 }

@@ -5,6 +5,7 @@ import { db, readCachedEvents } from './services/supabase';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { addDays, tonightYMD } from './lib/dates';
 import { CITY_BY_SLUG, citySlug } from './shared/constants.js';
+import { eventPath, venueSlug, artistSlug } from './shared/slug.js';
 import { Navbar, Footer } from './components/Navbar';
 import { HomeView } from './components/HomeView';
 import { EventCard } from './components/EventCard';
@@ -39,10 +40,12 @@ type Collection = { kind: 'venue' | 'artist'; name: string } | null;
 
 // Real paths (indexable by Google): /tirane, /lokali/<emri>, /artist/<emri>,
 // /bashke/<id>, /publiko, /te-ruajturat, /admin. Old #/… links still work.
-type Route = { view: View; collection: Collection; pollId?: string; city?: string };
+type Route = { view: View; collection: Collection; pollId?: string; city?: string; eventKey?: string };
 
 function parseRoute(raw: string): Route {
   const h = raw.replace(/^#?\/?/, '').replace(/^en(\/|$)/, '').replace(/\/+$/, '');
+  const em = /^event\/(?:[a-z0-9-]*-)?([0-9a-f]{8})$/.exec(h);
+  if (em) return { view: 'home', collection: null, eventKey: em[1] };
   const pm = /^bashke\/([A-Za-z0-9_-]{6,16})$/.exec(h);
   if (pm) return { view: 'poll', collection: null, pollId: pm[1] };
   const m = /^(lokali|artist)\/(.+)$/.exec(h);
@@ -51,7 +54,8 @@ function parseRoute(raw: string): Route {
     try {
       name = decodeURIComponent(name);
     } catch {}
-    return { view: 'collection', collection: { kind: m[1] === 'lokali' ? 'venue' : 'artist', name } };
+    const kind = m[1] === 'lokali' ? 'venue' : 'artist';
+    return { view: 'collection', collection: { kind, name: kind === 'venue' ? venueSlug(name) : artistSlug(name) } };
   }
   if (h === 'saved' || h === 'te-ruajturat') return { view: 'saved', collection: null };
   if (h === 'publiko' || h === 'publish') return { view: 'venue', collection: null };
@@ -64,7 +68,11 @@ function parseRoute(raw: string): Route {
 function currentRoute(): Route {
   // Legacy hash links (#/admin, #/lokali/x) win, so old bookmarks keep working.
   if (window.location.hash.startsWith('#/')) return parseRoute(window.location.hash);
-  return parseRoute(decodeURI(window.location.pathname));
+  try {
+    return parseRoute(decodeURI(window.location.pathname));
+  } catch {
+    return parseRoute(window.location.pathname);
+  }
 }
 
 const PATHS: Record<Exclude<View, 'collection' | 'poll'>, string> = { home: '/', saved: '/te-ruajturat', venue: '/publiko', admin: '/admin' };
@@ -104,6 +112,8 @@ function AppInner() {
   const [cached] = useState(() => readCachedEvents());
   const [events, setEvents] = useState<AppEvent[]>(() => cached || []);
   const [loading, setLoading] = useState(!cached);
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
   const [loadError, setLoadError] = useState(false);
   const [selected, setSelected] = useState<AppEvent | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(() => loadSet('kudalim_favorites'));
@@ -134,8 +144,8 @@ function AppInner() {
       setCollection(route.collection);
       setPollId(route.pollId);
       setRouteCity(route.city);
-      const id = new URLSearchParams(window.location.search).get('event');
-      setSelected((cur) => (id ? cur : null));
+      const key = route.eventKey;
+      setSelected(key ? eventsRef.current.find((e) => e.id.startsWith(key)) || null : null);
     };
     window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onPop);
@@ -169,29 +179,39 @@ function AppInner() {
     return () => unsubscribe?.();
   }, []);
 
-  // Deep link: ?event=ID
+  // Deep link: /event/<emri>-<8 shkronjat e ID-së> (dhe linket e vjetra ?event=ID)
   const deepLinked = useRef(false);
   useEffect(() => {
-    if (deepLinked.current || !events.length) return;
+    if (deepLinked.current) return;
     const id = new URLSearchParams(window.location.search).get('event');
-    const found = id && events.find((e) => e.id === id);
-    if (found) {
+    const key = initialRoute.eventKey;
+    if (!id && !key) {
       deepLinked.current = true;
+      return;
+    }
+    if (!events.length && loading) return;
+    const found = events.find((e) => (id ? e.id === id : e.id.startsWith(key!)));
+    deepLinked.current = true;
+    if (found) {
       setSelected(found);
-    } else if (!loading) deepLinked.current = true;
+      if (id) window.history.replaceState({}, '', eventPath(found));
+    } else if (key) {
+      // Eventi ka kaluar (s'është në listë): e marrim veçmas, që linku të mos dalë bosh.
+      db.getEventByKey(key).then((e) => (e ? setSelected(e) : window.history.replaceState({}, '', '/')));
+    }
   }, [events, loading]);
 
   const openEvent = (e: AppEvent) => {
     setSelected(e);
     const url = new URL(window.location.href);
-    url.searchParams.set('event', e.id);
-    window.history.pushState({}, '', url.toString());
+    const back = url.pathname.startsWith('/event/') ? (window.history.state?.back as string) || '/' : url.pathname + url.search;
+    url.searchParams.delete('event');
+    window.history.pushState({ back }, '', eventPath(e) + url.search);
   };
   const closeEvent = () => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.has('event')) {
-      url.searchParams.delete('event');
-      window.history.replaceState({}, '', url.toString());
+    if (window.location.pathname.startsWith('/event/') || new URLSearchParams(window.location.search).has('event')) {
+      const back = (window.history.state?.back as string) || (selected ? `/${citySlug(selected.city)}` : '/');
+      window.history.replaceState({}, '', back);
     }
     setSelected(null);
   };
@@ -200,7 +220,7 @@ function AppInner() {
     setSelected(null);
     setCollection({ kind, name });
     setViewState('collection');
-    go(`/${kind === 'venue' ? 'lokali' : 'artist'}/${encodeURIComponent(name)}`);
+    go(`/${kind === 'venue' ? 'lokali' : 'artist'}/${kind === 'venue' ? venueSlug(name) : artistSlug(name)}`);
     window.scrollTo({ top: 0 });
   };
 

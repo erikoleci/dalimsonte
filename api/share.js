@@ -6,7 +6,7 @@
 // sends real visitors straight to the app.
 
 import { sb } from './_lib/security.js';
-import { eventSchema } from '../shared/event-schema.js';
+import { eventPath } from '../shared/slug.js';
 
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -69,52 +69,20 @@ export default async function handler(req, res) {
   if (req.query?.poll) return pollPreview(req, res);
   const id = String(req.query?.id || '');
   const origin = `https://${req.headers['x-forwarded-host'] || req.headers.host}`;
-  const appUrl = ID_RE.test(id) ? `${origin}/?event=${encodeURIComponent(id)}` : `${origin}/`;
-
   let event = null;
   if (ID_RE.test(id)) {
     try {
-      const rows = await sb(
-        `events?select=*&id=eq.${encodeURIComponent(id)}&status=eq.approved&limit=1`
-      );
+      const rows = await sb(`events?select=id,name,city,date&id=eq.${encodeURIComponent(id)}&status=eq.approved&limit=1`);
       event = Array.isArray(rows) ? rows[0] : null;
     } catch {
-      /* show generic preview */
+      /* faqja kryesore */
     }
   }
-
-  const title = event ? `${event.name} · ${event.venue}` : 'Ku Dalim Sonte? — Nata jote në Shqipëri';
-  const when = event ? [prettyDate(event.date), event.time, event.city, event.price].filter(Boolean).join(' · ') : '';
-  const desc = event
-    ? `${when}. ${String(event.description || '').slice(0, 140)}`
-    : 'Evente, koncerte dhe festa sonte në qytetin tënd.';
-  const image = event?.image && /^https:\/\//.test(event.image) ? event.image : `${origin}/og.jpg`;
-  // schema.org Event for Google (escaped so it can't break out of the <script>)
-  const ld = event
-    ? JSON.stringify(eventSchema(event, origin)).replace(/</g, '\\u003c')
-    : '';
-
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-  res.status(200).send(`<!doctype html>
-<html lang="sq"><head>
-<meta charset="utf-8">
-<title>${esc(title)}</title>
-<meta name="description" content="${esc(desc)}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Ku Dalim Sonte?">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(desc)}">
-<meta property="og:image" content="${esc(image)}">
-<meta property="og:url" content="${esc(appUrl)}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${esc(title)}">
-<meta name="twitter:description" content="${esc(desc)}">
-<meta name="twitter:image" content="${esc(image)}">
-<meta http-equiv="refresh" content="0; url=${esc(appUrl)}">
-${ld ? `<script type="application/ld+json">${ld}</script>` : ''}
-<link rel="canonical" href="${esc(appUrl)}">
-</head><body style="background:#07060d;color:#fff;font-family:sans-serif">
-<a href="${esc(appUrl)}" style="color:#ff3d7f">Hap eventin →</a>
-</body></html>`);
+  // Faqja e eventit ka vetë titullin, foton dhe datën në Open Graph, ndaj linku i ndarjes
+  // bën thjesht 301 atje (WhatsApp/Instagram e ndjekin redirect-in dhe lexojnë parapamjen).
+  const qs = new URLSearchParams(Object.entries(req.query || {}).filter(([k]) => k.startsWith('utm_'))).toString();
+  const target = event ? `${origin}${eventPath(event)}${qs ? `?${qs}` : ''}` : `${origin}/`;
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.setHeader('Location', target);
+  res.status(event ? 301 : 302).end();
 }

@@ -4,6 +4,7 @@ import { categoryIcon, useI18n } from '../lib/i18n';
 import { buildICS, liveStatus, longDate, relativeLabel } from '../lib/dates';
 import { makeStoryImage, posterColor } from '../lib/visuals';
 import { eventJsonLd, setJsonLd, setMeta } from '../lib/seo';
+import { eventPath } from '../shared/slug.js';
 import { splitArtists } from '../lib/text';
 import { db } from '../services/supabase';
 import { FALLBACK_IMAGE, priceLabel } from './EventCard';
@@ -25,7 +26,7 @@ const NIGHT_TYPES = new Set(['Techno/House', 'Hip Hop / R&B', 'Latino', 'Beach P
 const AVATAR_COLORS = ['#ff3d7f', '#7c5cff', '#ffc94d', '#3ee08f', '#ff8a5b'];
 
 export function shareUrlFor(event: AppEvent) {
-  return `${window.location.origin}/e/${encodeURIComponent(event.id)}?utm_source=share&utm_medium=social`;
+  return `${window.location.origin}${eventPath(event)}?utm_source=share&utm_medium=social`;
 }
 
 function whatsappNumber(phone: string) {
@@ -84,15 +85,15 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
     const description = read('meta[name="description"]', 'content');
     const canonical = read('link[rel="canonical"]', 'href');
     setMeta({
-      title: `${event.name} · ${event.venue}, ${event.city} — Ku Dalim Sonte?`,
+      title: `${event.name} – ${event.venue}, ${event.city} | Ku Dalim Sonte?`,
       description: `${event.venue}, ${event.city}. ${event.description.slice(0, 140)}`,
-      path: `/?event=${encodeURIComponent(event.id)}`,
+      path: eventPath(event),
     });
     setJsonLd('ld-event', eventJsonLd(event));
     return () => {
       setJsonLd('ld-event', null);
       // Opened straight from an event link: there is no earlier page to restore.
-      if (!canonical || canonical.includes('?event=')) setMeta({ path: window.location.pathname });
+      if (!canonical || canonical.includes('/event/')) setMeta({ path: window.location.pathname });
       else setMeta({ title, description, path: new URL(canonical).pathname });
     };
   }, [event.id]);

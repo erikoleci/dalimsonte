@@ -109,6 +109,18 @@ export const db = {
     return events;
   },
 
+  /** Një event sipas 8 shkronjave të para të ID-së (linket /event/<…>-a50e68a1), edhe nëse ka kaluar. */
+  getEventByKey: async (key: string): Promise<AppEvent | null> => {
+    if (!/^[0-9a-f]{8}$/.test(key)) return null;
+    const url =
+      `${SUPABASE_URL}/rest/v1/events?select=*&status=eq.approved` +
+      `&id=gte.${key}-0000-0000-0000-000000000000&id=lte.${key}-ffff-ffff-ffff-ffffffffffff&limit=2`;
+    const res = await fetch(url, { headers: publicHeaders });
+    if (!res.ok) return null;
+    const rows = (await res.json()) || [];
+    return rows.length === 1 ? mapRow(rows[0]) : null;
+  },
+
   /**
    * Keeps the list fresh: re-fetches every 2 minutes while the tab is visible
    * and immediately when the user comes back to the tab/app.
