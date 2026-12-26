@@ -52,17 +52,13 @@ export function eventSchema(e, siteUrl) {
     ...(artists.length
       ? { performer: artists.map((name) => ({ '@type': 'PerformingGroup', name, url: `${site}/artist/${artistSlug(name)}` })) }
       : {}),
-    // Eventi i kaluar s'ka më ofertë "në shitje".
-    ...(past
-      ? {}
-      : {
-          offers: {
-            '@type': 'Offer',
-            url,
-            availability: 'https://schema.org/InStock',
-            ...(validFrom ? { validFrom } : {}),
-            ...(price || {}),
-          },
-        }),
+    // Google e do gjithmonë fushën offers; eventi i kaluar thjesht s'paraqitet më "në shitje".
+    offers: {
+      '@type': 'Offer',
+      url,
+      ...(past ? {} : { availability: 'https://schema.org/InStock' }),
+      ...(validFrom ? { validFrom } : {}),
+      ...(price || {}),
+    },
   };
 }
