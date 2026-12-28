@@ -6,6 +6,7 @@ import { admin, AdminAuthError, SUPABASE_PROJECT_REF } from '../services/supabas
 import { tonightYMD } from '../lib/dates';
 import { FALLBACK_IMAGE } from './EventCard';
 import { Icon } from './ui';
+import { downloadThermo } from './Viral';
 
 const LocationPicker = lazy(() => import('./Maps').then((m) => ({ default: m.LocationPicker })));
 
@@ -183,7 +184,10 @@ export const AdminPanel: React.FC<{ onExit: () => void; notify: (m: string, t?: 
 
       {top.length > 0 && (
         <div className="mb-8 rounded-3xl border border-night-line bg-night-surface p-5">
-          <h2 className="label">Top evente sipas shikimeve</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="label">Top evente sipas shikimeve</h2>
+            <button onClick={() => downloadThermo(events)} className="chip">📸 Story: Termometri i sotëm</button>
+          </div>
           <div className="space-y-3">
             {top.map((e) => (
               <div key={e.id}>

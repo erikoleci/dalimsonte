@@ -280,3 +280,41 @@ export const ViralStrip: React.FC<{ onVote: () => void }> = ({ onVote }) => (
     })}
   </div>
 );
+
+// ---------------------------------------------------------------------------
+// "Termometri i natës": story me eventet e sotme të renditura sipas interesit real në faqe
+// (shikime + klikime rezervimi + "po shkoj"). Përdoret nga paneli i adminit.
+export function thermoCard(events: AppEvent[], city = 'Tirana') {
+  const today = tonightYMD();
+  const rows = events
+    .filter((e) => e.date === today)
+    .map((e) => ({ e, s: (e.views || 0) + 3 * (e.clicks || 0) + 2 * (e.going || 0) }))
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 6);
+  const { c, x } = storyBase(['#12021f', '#be185d']);
+  x.font = `800 44px ${FONT}`; x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillText('TERMOMETRI I NATËS · LIVE', 540, 210);
+  x.font = `900 104px ${FONT}`; x.fillStyle = '#fff';
+  wrapLines(x, `Ku po zien sonte ${city}?`, 960).forEach((l, i) => x.fillText(l, 540, 340 + i * 112));
+  const max = Math.max(1, ...rows.map((r) => r.s));
+  rows.forEach(({ e, s }, i) => {
+    const y = 600 + i * 168;
+    x.fillStyle = i === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.28)'; roundRect(x, 70, y, 940, 140, 36); x.fill();
+    x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = `900 60px ${FONT}`; x.fillText(String(i + 1), 110, y + 92);
+    x.font = `800 48px ${FONT}`;
+    let v = e.venue; while (x.measureText(v).width > 560 && v.length > 4) v = v.slice(0, -2);
+    x.fillText(v, 200, y + 66);
+    x.font = `500 32px ${FONT}`; x.fillStyle = 'rgba(255,255,255,0.75)';
+    let n = e.artists || e.name; while (x.measureText(n).width > 560 && n.length > 4) n = n.slice(0, -2);
+    x.fillText(n, 200, y + 112);
+    x.textAlign = 'right'; x.font = `56px ${FONT}`;
+    x.fillText('🔥'.repeat(Math.max(1, Math.round((s / max) * 3))), 980, y + 92);
+    x.textAlign = 'center';
+  });
+  if (!rows.length) { x.font = `700 50px ${FONT}`; x.fillText('Sonte s’ka ende evente.', 540, 900); }
+  x.font = `700 40px ${FONT}`; x.fillStyle = 'rgba(255,255,255,0.75)'; x.fillText('Sipas interesit live në faqe 👇', 540, 1640);
+  footer(x, 'dalimsonte.com');
+  return c;
+}
+export async function downloadThermo(events: AppEvent[]) {
+  return shareCanvas(thermoCard(events), `termometri-${tonightYMD()}.png`, 'Ku po zien sonte? 🔥 dalimsonte.com');
+}
