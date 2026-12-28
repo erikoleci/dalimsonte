@@ -441,7 +441,16 @@ async function pageHtml(pathname, eventId) {
   }
   // Lokali/artisti: emrat e vjetër (me hapësira, shkronja të mëdha) → 301 te slug-u.
   if (meta.entity) {
-    const slug = meta.entity.kind === 'lokali' ? venueSlug(meta.entity.name) : artistSlug(meta.entity.name);
+    const isArtist = meta.entity.kind === 'artist';
+    // Linket e vjetra me disa artistë bashkë ("Xhoni & Edra" / "xhoni-dhe-edra") → faqja e artistit të parë që ka evente.
+    const parts = isArtist ? (splitArtists(meta.entity.name).length > 1 ? splitArtists(meta.entity.name) : meta.entity.name.split('-dhe-')) : [];
+    if (parts.length > 1) {
+      for (const part of parts) {
+        const ps = artistSlug(part);
+        if (ps && (await entityEvents('artist', ps)).length) return { status: 301, location: `/artist/${ps}` };
+      }
+    }
+    const slug = isArtist ? artistSlug(meta.entity.name) : venueSlug(meta.entity.name);
     if (!slug) return notFoundPage();
     if (slug !== meta.entity.name) return { status: 301, location: `/${meta.entity.kind}/${slug}` };
   }
