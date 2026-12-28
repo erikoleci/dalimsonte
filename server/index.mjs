@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { rateLimit, getClientIp, requireAdmin } from '../api/_lib/security.js';
+import { rateLimit, getClientIp, requireAdmin, hasImportToken } from '../api/_lib/security.js';
+import crypto from 'node:crypto';
 import { eventSchema } from '../shared/event-schema.js';
 import { splitArtists } from '../shared/concierge-text.js';
 import { eventPath, eventKeyFromSlug, venueSlug, artistSlug } from '../shared/slug.js';
@@ -125,6 +126,28 @@ async function uploadImage(req, res, name) {
     throw e;
   }
   res.status(200).json({ Key: `${BUCKET}/${name}` });
+}
+
+// Importi i posterave nga Instagram (vetëm me token-in e importit të pronarit): serveri e shkarkon
+// foton nga CDN-ja e Instagram/Facebook dhe e ruan te fotot e eventeve. Asnjë host tjetër s'lejohet.
+const IMPORT_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
+async function importImage(req, res) {
+  if (!(await hasImportToken(req).catch(() => false))) return res.status(401).json({ error: 'Pa autorizim' });
+  let body = {};
+  try { body = JSON.parse((await readBody(req, 4096)).toString('utf8') || '{}'); } catch { return res.status(400).json({ error: 'JSON i pavlefshëm' }); }
+  let u;
+  try { u = new URL(String(body.url || '')); } catch { return res.status(400).json({ error: 'URL e pavlefshme' }); }
+  if (u.protocol !== 'https:' || !IMPORT_HOSTS.test(u.hostname)) return res.status(400).json({ error: 'Host i palejuar' });
+  const r = await fetch(u, { redirect: 'error' }).catch(() => null);
+  if (!r || !r.ok) return res.status(502).json({ error: 'Shkarkimi dështoi' });
+  const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!IMG_TYPES[type]) return res.status(415).json({ error: 'Jo foto' });
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!buf.length || buf.length > MAX_UPLOAD) return res.status(413).json({ error: 'Madhësi e pavlefshme' });
+  const name = `${crypto.randomUUID()}.${IMG_TYPES[type][0]}`;
+  await fsp.mkdir(path.join(UPLOADS, BUCKET), { recursive: true });
+  await fsp.writeFile(path.join(UPLOADS, BUCKET, name), buf, { flag: 'wx' });
+  res.status(200).json({ url: `${SITE}/storage/v1/object/public/${BUCKET}/${name}` });
 }
 
 async function serveFile(res, file, cache) {
@@ -548,6 +571,7 @@ const server = http.createServer(async (req, res) => {
       try { recordHit(req, body, getClientIp(req)); } catch {}
       return res.status(204).end();
     }
+    if (p === '/api/import-image' && req.method === 'POST') return await importImage(req, res);
     if ((m = /^\/api\/([a-z-]+)\/?$/.exec(p))) return await runApi(m[1], req, res, url);
     if ((m = /^\/e\/([^/]+)$/.exec(p))) return await runApi('share', req, res, url, { id: decodeURIComponent(m[1]) });
     if ((m = /^\/v\/([^/]+)$/.exec(p))) return await runApi('share', req, res, url, { poll: decodeURIComponent(m[1]) });
