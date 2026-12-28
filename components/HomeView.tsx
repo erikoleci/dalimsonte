@@ -7,6 +7,7 @@ import { EventCard, EventCardSkeleton, FALLBACK_IMAGE as FALLBACK_IMG } from './
 import { Icon, useNow } from './ui';
 import { HeroBackground } from './HeroBackground';
 
+import { ViralStrip } from './Viral';
 const SurpriseModal = lazy(() => import('./Surprise').then((m) => ({ default: m.SurpriseModal })));
 const EventsMap = lazy(() => import('./Maps').then((m) => ({ default: m.EventsMap })));
 import { normalize, splitArtists } from '../lib/text';
@@ -24,6 +25,7 @@ interface Props {
   onOpenCollection: (kind: 'venue' | 'artist', name: string) => void;
   routeCity?: string;
   onCityChange?: (city: string | null) => void;
+  onVote?: () => void;
 }
 
 const COASTAL = ['Sarandë', 'Ksamil', 'Dhërmi', 'Himarë', 'Vlorë', 'Durrës', 'Shëngjin'];
@@ -53,7 +55,7 @@ function sortEvents(list: AppEvent[]) {
   );
 }
 
-export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, onToggleSave, onPublish, subscriptions, onToggleSubscription, onOpenCollection, routeCity, onCityChange }) => {
+export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, onToggleSave, onPublish, subscriptions, onToggleSubscription, onOpenCollection, routeCity, onCityChange, onVote }) => {
   const { t, lang } = useI18n();
   useNow(30000); // keeps "Fillon për…" countdowns live
   const summer = isSummerSeason();
@@ -241,6 +243,7 @@ export const HomeView: React.FC<Props> = ({ events, loading, savedIds, onOpen, o
               <Icon.Plus /> {t('hero.organizer')}
             </button>
           </div>
+          {lang === 'sq' && onVote && <ViralStrip onVote={onVote} />}
         </div>
       </section>
 

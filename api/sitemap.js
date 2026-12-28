@@ -38,6 +38,8 @@ export default async function handler(req, res) {
     { loc: `${SITE_URL}/`, changefreq: 'hourly', priority: '1.0' },
     ...activeCities.map((c) => ({ loc: `${SITE_URL}/${citySlug(c)}`, changefreq: 'hourly', priority: '0.9' })),
     { loc: `${SITE_URL}/en`, changefreq: 'hourly', priority: '0.9' },
+    { loc: `${SITE_URL}/kuiz`, changefreq: 'weekly', priority: '0.6' },
+    { loc: `${SITE_URL}/wrapped`, changefreq: 'weekly', priority: '0.5' },
     ...activeCities.map((c) => ({ loc: `${SITE_URL}/en/${citySlug(c)}`, changefreq: 'hourly', priority: '0.8' })),
     ...events.filter((e) => e.date >= today).map((e) => ({
       loc: `${SITE_URL}${eventPath(e)}`,

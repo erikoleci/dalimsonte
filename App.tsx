@@ -6,6 +6,7 @@ import { I18nProvider, useI18n } from './lib/i18n';
 import { addDays, tonightYMD } from './lib/dates';
 import { CITY_BY_SLUG, citySlug } from './shared/constants.js';
 import { eventPath, venueSlug, artistSlug } from './shared/slug.js';
+import { QuizPage, WrappedPage } from './components/Viral';
 import { Navbar, Footer } from './components/Navbar';
 import { HomeView } from './components/HomeView';
 import { EventCard } from './components/EventCard';
@@ -35,7 +36,7 @@ const AdminPanel = lazy(() => import('./components/AdminPanel').then((m) => ({ d
 const EventChatWidget = lazy(() => import('./components/EventChatWidget').then((m) => ({ default: m.EventChatWidget })));
 import { ErrorBoundary, Icon, Toasts } from './components/ui';
 
-type View = 'home' | 'saved' | 'venue' | 'admin' | 'collection' | 'poll';
+type View = 'home' | 'saved' | 'venue' | 'admin' | 'collection' | 'poll' | 'quiz' | 'wrapped';
 type Collection = { kind: 'venue' | 'artist'; name: string } | null;
 
 // Real paths (indexable by Google): /tirane, /lokali/<emri>, /artist/<emri>,
@@ -44,6 +45,8 @@ type Route = { view: View; collection: Collection; pollId?: string; city?: strin
 
 function parseRoute(raw: string): Route {
   const h = raw.replace(/^#?\/?/, '').replace(/^en(\/|$)/, '').replace(/\/+$/, '');
+  if (h === 'kuiz') return { view: 'quiz', collection: null };
+  if (h === 'wrapped') return { view: 'wrapped', collection: null };
   const em = /^event\/(?:[a-z0-9-]*-)?([0-9a-f]{8})$/.exec(h);
   if (em) return { view: 'home', collection: null, eventKey: em[1] };
   const pm = /^bashke\/([A-Za-z0-9_-]{6,16})$/.exec(h);
@@ -75,7 +78,7 @@ function currentRoute(): Route {
   }
 }
 
-const PATHS: Record<Exclude<View, 'collection' | 'poll'>, string> = { home: '/', saved: '/te-ruajturat', venue: '/publiko', admin: '/admin' };
+const PATHS: Record<Exclude<View, 'collection' | 'poll'>, string> = { home: '/', saved: '/te-ruajturat', venue: '/publiko', admin: '/admin', quiz: '/kuiz', wrapped: '/wrapped' };
 
 function go(path: string, keepQuery = false) {
   const url = new URL(window.location.href);
@@ -108,6 +111,12 @@ function AppInner() {
   const [pollId, setPollId] = useState<string | undefined>(initialRoute.pollId);
   const [routeCity, setRouteCity] = useState<string | undefined>(initialRoute.city);
   const [togetherSeed, setTogetherSeed] = useState<AppEvent | null>(null);
+  // "Votoni me shokët" nga faqja kryesore: nis me eventin më të afërt të sotëm
+  const startVote = () => {
+    const today = tonightYMD();
+    const seed = [...events].filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date) || (b.isPromoted ? 1 : 0) - (a.isPromoted ? 1 : 0))[0];
+    if (seed) setTogetherSeed(seed);
+  };
   const [goingIds, setGoingIds] = useState<Set<string>>(() => loadSet('kudalim_going'));
   const [cached] = useState(() => readCachedEvents());
   const [events, setEvents] = useState<AppEvent[]>(() => cached || []);
@@ -355,6 +364,7 @@ function AppInner() {
               onOpenCollection={openCollection}
               routeCity={routeCity}
               onCityChange={onCityChange}
+              onVote={startVote}
             />
           </>
         )}
@@ -388,6 +398,8 @@ function AppInner() {
 
         <Suspense fallback={<div className="min-h-[100svh]" />}>
           {view === 'venue' && <VenueForm onCancel={() => setView('home')} />}
+          {view === 'quiz' && <QuizPage events={events} onOpen={openEvent} onHome={() => setView('home')} notify={(m) => notify(m)} />}
+          {view === 'wrapped' && <WrappedPage events={events} onHome={() => setView('home')} notify={(m) => notify(m)} />}
           {view === 'poll' && pollId && <PollPage id={pollId} onOpenEvent={openEvent} onHome={() => setView('home')} notify={notify} />}
           {view === 'collection' && collection && (
             <CollectionPage

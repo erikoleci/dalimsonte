@@ -182,6 +182,14 @@ function metaFor(pathname) {
   if ((m = /^(\/en)?\/event\/([^/]+)$/.exec(clean))) {
     return { eventSlug: m[2], lang: m[1] ? 'en' : 'sq' };
   }
+  if (clean === '/kuiz') {
+    return { path: clean, title: 'Çfarë tipi nate je? Kuizi i natës | Ku Dalim Sonte?',
+      description: '5 pyetje dhe mëson çfarë tipi nate je: Techno i Bllokut, Mbreti i Tavolinës VIP, Shpirt Live… pastaj eventet e sotme që të përshtaten.' };
+  }
+  if (clean === '/wrapped') {
+    return { path: clean, title: 'Wrapped 2026: viti yt i natës | Ku Dalim Sonte?',
+      description: 'Sa net dole në 2026, lokali yt #1 dhe artisti yt i vitit. Krijo kartën tënde Wrapped dhe ndaje në story.' };
+  }
   if (clean === '/publiko') {
     return { path: clean, title: 'Publiko eventin falas — Ku Dalim Sonte?',
       description: 'Ke lokal? Publiko festën, koncertin ose eventin falas dhe merr rezervime në WhatsApp.' };
