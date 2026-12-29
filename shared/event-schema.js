@@ -26,7 +26,13 @@ export function performerType(name) {
 export function eventSchema(e, siteUrl) {
   const site = String(siteUrl || '').replace(/\/+$/, '');
   const time = e.time ? String(e.time).slice(0, 5) : '';
-  const startDate = time ? `${e.date}T${time}:00+01:00` : e.date;
+  // Data e eventit është "nata" (si në faqe): ora 00:00–05:59 bie në mëngjesin e ditës pasardhëse.
+  // P.sh. 31.12 me orë 00:00 → 2027-01-01T00:00. Pa këtë, Google do ta shfaqte një ditë më herët.
+  let day = e.date;
+  if (time && /^0[0-5]:/.test(time) && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) {
+    const d = new Date(`${e.date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); day = d.toISOString().slice(0, 10);
+  }
+  const startDate = time ? `${day}T${time}:00+01:00` : e.date;
   const url = `${site}${eventPath(e)}`; // canonical; /?event=<id> dhe /e/<id> bëjnë 301 këtu
   const venueUrl = `${site}/lokali/${venueSlug(e.venue || '')}`;
   const past = String(e.date || '') < new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
