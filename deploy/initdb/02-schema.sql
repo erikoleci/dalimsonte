@@ -42,6 +42,26 @@ alter table events add column if not exists lng double precision;
 alter table events add column if not exists address text;           -- short hint, e.g. "Blloku, pranë Piramidës"
 alter table events add column if not exists wants_promotion boolean default false; -- venue asked for Premium
 
+-- 001-updated-at (shih deploy/migrations)
+alter table events add column if not exists updated_at timestamp with time zone;
+update events set updated_at = coalesce(created_at, now()) where updated_at is null;
+alter table events alter column updated_at set default now();
+
+-- Ndryshon vetëm kur ndryshon përmbajtja publike; jo kur rriten shikimet/klikimet/"po shkoj".
+create or replace function events_touch_updated_at() returns trigger language plpgsql as $$
+begin
+  if (new.name, new.venue, new.city, new.date, new.time, new.type, new.description, new.price, new.image,
+      new.gallery_urls, new.artists, new.address, new.lat, new.lng, new.status, new.instagram, new.phone)
+     is distinct from
+     (old.name, old.venue, old.city, old.date, old.time, old.type, old.description, old.price, old.image,
+      old.gallery_urls, old.artists, old.address, old.lat, old.lng, old.status, old.instagram, old.phone) then
+    new.updated_at := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists events_touch_updated_at on events;
+create trigger events_touch_updated_at before update on events for each row execute function events_touch_updated_at();
+
 create index if not exists events_status_date_idx on events (status, date);
 create index if not exists events_city_date_idx on events (city, date);
 

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rateLimit, getClientIp, requireAdmin, hasImportToken } from '../api/_lib/security.js';
 import crypto from 'node:crypto';
-import { eventSchema } from '../shared/event-schema.js';
+import { eventSchema, performerType } from '../shared/event-schema.js';
 import { splitArtists } from '../shared/concierge-text.js';
 import { eventPath, eventKeyFromSlug, venueSlug, artistSlug } from '../shared/slug.js';
 import { initStats, recordHit, statsSummary } from './stats.mjs';
@@ -166,6 +166,21 @@ async function serveFile(res, file, cache) {
 const SITE = (process.env.SITE_URL || DEFAULT_SITE).replace(/\/+$/, '');
 let INDEX_HTML = null;
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const BLOCK_STYLE = 'max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif';
+const QUIZ_BLOCK = `<main style="${BLOCK_STYLE}"><h1>Çfarë tipi nate je? Kuizi i natës</h1>
+<p>5 pyetje të shpejta për mënyrën si del natën. Në fund merr tipin tënd dhe eventet e sotme në Shqipëri që të përshtaten.</p>
+<h2>6 tipat e natës</h2><ul>
+<li><strong>Techno i Bllokut</strong>: bass, drita dhe DJ deri në mëngjes. <a href="/tirane">Evente techno në Tiranë</a></li>
+<li><strong>Mbreti i Tavolinës VIP</strong>: tavolina, këngëtar live dhe muzikë shqip.</li>
+<li><strong>Shpirt Live</strong>: koncerte dhe grupe live.</li>
+<li><strong>Hip Hop-ist i Natës</strong>: rap, R&amp;B dhe afterparty.</li>
+<li><strong>Elegant i Lounge-it</strong>: koktej, muzikë e butë, biseda.</li>
+<li><strong>Zjarri Latino</strong>: reggaeton, salsa dhe pistë kërcimi.</li></ul>
+<p><a href="/">Eventet sonte</a> · <a href="/wrapped">Wrapped 2026</a></p></main>`;
+const WRAPPED_BLOCK = `<main style="${BLOCK_STYLE}"><h1>Wrapped 2026: viti yt i natës</h1>
+<p>Sa net dole në 2026, cili ishte lokali yt #1 dhe artisti yt i vitit. Krijo kartën tënde dhe ndaje në story.</p>
+<p><a href="/kuiz">Kuizi: çfarë tipi nate je?</a> · <a href="/">Eventet sonte</a></p></main>`;
+
 function metaFor(pathname) {
   const clean = pathname.replace(/\/+$/, '') || '/';
   let m;
@@ -183,11 +198,11 @@ function metaFor(pathname) {
     return { eventSlug: m[2], lang: m[1] ? 'en' : 'sq' };
   }
   if (clean === '/kuiz') {
-    return { path: clean, title: 'Çfarë tipi nate je? Kuizi i natës | Ku Dalim Sonte?',
+    return { path: clean, block: QUIZ_BLOCK, title: 'Çfarë tipi nate je? Kuizi i natës | Ku Dalim Sonte?',
       description: '5 pyetje dhe mëson çfarë tipi nate je: Techno i Bllokut, Mbreti i Tavolinës VIP, Shpirt Live… pastaj eventet e sotme që të përshtaten.' };
   }
   if (clean === '/wrapped') {
-    return { path: clean, title: 'Wrapped 2026: viti yt i natës | Ku Dalim Sonte?',
+    return { path: clean, block: WRAPPED_BLOCK, title: 'Wrapped 2026: viti yt i natës | Ku Dalim Sonte?',
       description: 'Sa net dole në 2026, lokali yt #1 dhe artisti yt i vitit. Krijo kartën tënde Wrapped dhe ndaje në story.' };
   }
   if (clean === '/publiko') {
@@ -235,7 +250,12 @@ const artistLinks = (a) => {
 };
 const MONTHS = ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'kor', 'gus', 'sht', 'tet', 'nën', 'dhj'];
 const EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function ssrBlock(rows, city, lang = 'sq') {
+// Qytetet me evente të ardhshme ose në 60 ditët e fundit (për lidhjet e brendshme).
+async function activeCityList() {
+  const rows = await allEvents();
+  return Object.entries(CITY_BY_SLUG).filter(([, c]) => rows.some((e) => e.city === c && daysAgo(e.date) <= 60));
+}
+function ssrBlock(rows, city, lang = 'sq', cities = []) {
   const en = lang === 'en';
   const where = en ? ` in ${city || 'Albania'}` : city ? ` në ${city}` : ' në Shqipëri';
   const items = rows.map((e) => {
@@ -248,6 +268,8 @@ function ssrBlock(rows, city, lang = 'sq') {
 <p>${en ? 'Parties, concerts and DJ events posted by venues. Reserve with one WhatsApp message.' : 'Festa, koncerte, DJ dhe evente të publikuara nga lokalet. Rezervo me një mesazh në WhatsApp.'}</p>
 ${items ? `<h2>${en ? 'Upcoming events' : 'Eventet e ardhshme'}${esc(where)}</h2><ul>${items}</ul>` : `<p>${en ? 'No events published yet' : "Ende s'ka evente të publikuara"}${esc(where)}.</p>`}
 <p><a href="/publiko">${en ? 'Own a venue? Post your event for free' : 'Ke lokal? Publiko eventin falas'}</a> · <a href="${en ? '/' : '/en'}">${en ? 'Shqip' : 'English'}</a></p>
+${cities.length ? `<h2>${en ? 'Events by city' : 'Evente sipas qytetit'}</h2><p>${cities.map(([slug, c]) => `<a href="${en ? '/en' : ''}/${slug}">${esc(en ? `Events in ${c}` : `Evente në ${c}`)}</a>`).join(' · ')}</p>` : ''}
+${en ? '' : '<p><a href="/kuiz">Kuizi: çfarë tipi nate je?</a></p>'}
 ${en ? '<p><a href="/guide/tirana.html">Tirana nightlife guide</a> · <a href="/guide/saranda.html">Saranda guide</a> · <a href="/guide/ksamil.html">Ksamil guide</a></p>' : ''}
 </main>`;
 }
@@ -255,10 +277,8 @@ function eventsJsonLd(rows) {
   if (!rows.length) return '';
   const list = {
     '@context': 'https://schema.org', '@type': 'ItemList',
-    itemListElement: rows.slice(0, 30).map((e, i) => ({
-      '@type': 'ListItem', position: i + 1,
-      item: (({ '@context': _c, ...rest }) => rest)(eventSchema(e, SITE)),
-    })),
+    // Faqet-listë japin vetëm URL-të; të dhënat e plota Event janë te faqja e secilit event (pa dublikime).
+    itemListElement: rows.slice(0, 30).map((e, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}${eventPath(e)}`, name: e.name })),
   };
   return `<script type="application/ld+json">${JSON.stringify(list).replace(/</g, '\\u003c')}</script>`;
 }
@@ -501,7 +521,7 @@ async function pageHtml(pathname, eventId) {
     const cs = citySlugOf(e.city);
     const crumbs = [['Ku Dalim Sonte?', '/'], ...(cs ? [[e.city, `/${cs}`]] : []), ...(e.venue ? [[e.venue, `/lokali/${venueSlug(e.venue)}`]] : []), [e.name, eventPath(e)]];
     h = h.replace('<div id="root"></div>', () => `<div id="root">${eventBlock(e, related)}</div>`);
-    addHead(ld(eventSchema(e, SITE)));
+    addHead(ld(eventSchema(e, SITE)).replace('<script ', '<script id="ld-event" '));
     addHead(ld(breadcrumbLd(crumbs)));
   }
   if (meta.entity) {
@@ -519,6 +539,11 @@ async function pageHtml(pathname, eventId) {
     const city = mostCommon(rows.map((e) => e.city));
     const cs = citySlugOf(city);
     addHead(ld(breadcrumbLd([['Ku Dalim Sonte?', '/'], ...(cs ? [[city, `/${cs}`]] : []), [kind === 'lokali' ? mostCommon(rows.map((e) => e.venue)) : name, `/${kind}/${name}`]])));
+    if (kind === 'artist') {
+      const disp = mostCommon(rows.flatMap((e) => splitArtists(e.artists)).filter((a) => artistSlug(a) === name)) || name;
+      // Vetëm të dhëna që i kemi: emri, faqja dhe eventet ku performon (pa biografi të shpikur).
+      addHead(ld({ '@context': 'https://schema.org', '@type': performerType(disp), name: disp, url: `${SITE}/artist/${name}`, ...(img ? { image: img } : {}) }));
+    }
     if (kind === 'lokali') {
       const pick = (f) => rows.find((e) => e[f])?.[f] || '';
       const vname = mostCommon(rows.map((e) => e.venue));
@@ -535,6 +560,7 @@ async function pageHtml(pathname, eventId) {
       }));
     }
   }
+  if (meta.block) h = h.replace('<div id="root"></div>', () => `<div id="root">${meta.block}</div>`);
   if (meta.events) {
     const rows = await upcomingEvents(meta.events.city);
     // Qytet pa asnjë event të ardhshëm dhe pa evente në 60 ditët e fundit → s'indeksohet (faqe e hollë).
@@ -542,8 +568,13 @@ async function pageHtml(pathname, eventId) {
       const recent = (await allEvents()).some((e) => e.city === meta.events.city && daysAgo(e.date) <= 60);
       if (!recent) addHead('<meta name="robots" content="noindex" />');
     }
-    h = h.replace('<div id="root"></div>', () => `<div id="root">${ssrBlock(rows, meta.events.city, meta.lang)}</div>`);
+    const cities = await activeCityList();
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${ssrBlock(rows, meta.events.city, meta.lang, cities)}</div>`);
     addHead(eventsJsonLd(rows));
+    if (meta.events.city) {
+      const en = meta.lang === 'en';
+      addHead(ld(breadcrumbLd([[en ? 'Ku Dalim Sonte? (EN)' : 'Ku Dalim Sonte?', en ? '/en' : '/'], [meta.events.city, meta.path]])));
+    }
   }
   return { status: 200, html: h };
 }
@@ -577,6 +608,11 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const p = url.pathname;
     if (p === '/healthz') return res.status(200).json({ ok: true });
+    // Një URL e vetme për çdo faqe: /tirane/ → /tirane (pa zinxhirë dhe pa dublikime).
+    if (req.method === 'GET' && p.length > 1 && p.endsWith('/') && !p.startsWith('/api/') && !p.startsWith('/rest/') && !p.startsWith('/storage/')) {
+      res.setHeader('Location', p.replace(/\/+$/, '') + url.search);
+      return res.status(301).end();
+    }
     let m;
     if (p === '/api/site-stats') {
       if (!(await requireAdmin(req, res))) return;

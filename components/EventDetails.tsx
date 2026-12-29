@@ -179,7 +179,7 @@ export const EventDetails: React.FC<Props> = ({ event, saved, onClose, onToggleS
             <img
               key={i}
               src={src}
-              alt={i === 0 ? event.name : ''}
+              alt={i === 0 ? `${event.name} – ${event.venue}, ${event.city}` : `${event.name} – foto ${i + 1}`}
               onError={(e) => ((e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE)}
               className="h-full w-full shrink-0 snap-center object-cover"
             />

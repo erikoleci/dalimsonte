@@ -44,7 +44,7 @@ export const EventCard: React.FC<Props> = ({ event, saved, onOpen, onToggleSave,
     >
       <img
         src={event.image || FALLBACK_IMAGE}
-        alt=""
+        alt={`${event.name} – ${event.venue}, ${event.city}`}
         loading={index < 3 ? 'eager' : 'lazy'}
         decoding="async"
         onError={(e) => ((e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE)}

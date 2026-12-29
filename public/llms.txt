@@ -1,0 +1,22 @@
+# Ku Dalim Sonte? (dalimsonte.com)
+
+> Kalendar i pavarur i natës në Shqipëri: festa, koncerte, DJ dhe evente sonte në Tiranë, Durrës, Vlorë, Sarandë, Shkodër, Korçë e qytete të tjera. Eventet i publikojnë lokalet dhe organizatorët; çdo event ka datën, orën, lokalin, artistët, çmimin kur dihet dhe rezervim me WhatsApp.
+> An independent nightlife and events guide for Albania: what's on tonight in Tirana and other cities, posted by the venues themselves.
+
+## Faqet kryesore / Main pages
+- [Eventet sonte në Shqipëri](https://dalimsonte.com/): të gjitha eventet e ardhshme
+- [Evente sonte në Tiranë](https://dalimsonte.com/tirane)
+- [Things to do tonight in Albania (English)](https://dalimsonte.com/en)
+- [Things to do tonight in Tirana (English)](https://dalimsonte.com/en/tirane)
+- [Sitemap me çdo event, lokal dhe artist](https://dalimsonte.com/sitemap.xml)
+
+## Udhëzues / Guides
+- [Tirana nightlife guide](https://dalimsonte.com/guide/tirana.html)
+- [Saranda guide](https://dalimsonte.com/guide/saranda.html)
+- [Ksamil guide](https://dalimsonte.com/guide/ksamil.html)
+
+## Si janë ndërtuar faqet / Page structure
+- Çdo event: https://dalimsonte.com/event/<emri>-<qyteti>-<data>-<id>, me të dhëna schema.org/Event.
+- Çdo lokal: https://dalimsonte.com/lokali/<emri>, me eventet e tij.
+- Çdo artist: https://dalimsonte.com/artist/<emri>, me koncertet e tij.
+- Të dhënat vijnë nga lokalet; nuk shtojmë çmime, orare apo artistë që lokali s'i ka dhënë.
