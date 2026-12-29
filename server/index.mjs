@@ -648,7 +648,7 @@ initStats(UPLOADS);
 // ---------- IndexNow: njofton Bing (dhe motorët partnerë: Yandex, Seznam…) për eventet e reja/ndryshuara ----------
 // Çelësi është publik (public/66469795f77412499a43ee533a61e6cc.txt) siç e kërkon protokolli. Çdo 20 min krahasojmë eventet e ardhshme me
 // ato të njoftuara më parë (skedar në volumin e ngarkimeve) dhe dërgojmë vetëm URL-të e reja ose të ndryshuara.
-const INDEXNOW_KEY = '66469795f77412499a43ee533a61e6cc';
+const INDEXNOW_KEY = '8711dc5103304345ab119325f827d60f';
 const INDEXNOW_FILE = path.join(UPLOADS, '.indexnow.json');
 async function indexNowTick() {
   if (!/^https:\/\/(www\.)?dalimsonte\.com$/.test(SITE)) return; // vetëm në production
