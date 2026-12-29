@@ -645,4 +645,45 @@ const server = http.createServer(async (req, res) => {
 });
 
 initStats(UPLOADS);
+// ---------- IndexNow: njofton Bing (dhe motorët partnerë: Yandex, Seznam…) për eventet e reja/ndryshuara ----------
+// Çelësi është publik (public/66469795f77412499a43ee533a61e6cc.txt) siç e kërkon protokolli. Çdo 20 min krahasojmë eventet e ardhshme me
+// ato të njoftuara më parë (skedar në volumin e ngarkimeve) dhe dërgojmë vetëm URL-të e reja ose të ndryshuara.
+const INDEXNOW_KEY = '66469795f77412499a43ee533a61e6cc';
+const INDEXNOW_FILE = path.join(UPLOADS, '.indexnow.json');
+async function indexNowTick() {
+  if (!/^https:\/\/(www\.)?dalimsonte\.com$/.test(SITE)) return; // vetëm në production
+  try {
+    let seen = {};
+    try { seen = JSON.parse(await fsp.readFile(INDEXNOW_FILE, 'utf8')); } catch {}
+    const today = todayYMD();
+    const rows = (await allEvents()).filter((e) => e.date >= today);
+    if (!rows.length) return;
+    const fresh = [];
+    const next = {};
+    for (const e of rows) {
+      const u = `${SITE}${eventPath(e)}`;
+      const sig = [e.name, e.venue, e.date, e.time, e.artists, e.price, e.image].join('|');
+      next[u] = sig;
+      if (seen[u] !== sig) fresh.push(u);
+    }
+    if (!fresh.length) return;
+    // Faqet e listave ndryshojnë bashkë me eventet
+    const urlList = [...new Set([`${SITE}/`, ...rows.map((e) => `${SITE}/${citySlugOf(e.city)}`).filter((u) => !u.endsWith('/')), ...fresh])].slice(0, 9000);
+    const r = await fetch('https://api.indexnow.org/indexnow', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ host: new URL(SITE).host, key: INDEXNOW_KEY, keyLocation: `${SITE}/${INDEXNOW_KEY}.txt`, urlList }),
+    });
+    if (r.ok || r.status === 202) {
+      await fsp.mkdir(UPLOADS, { recursive: true });
+      await fsp.writeFile(INDEXNOW_FILE, JSON.stringify(next));
+    }
+    console.log(`IndexNow: ${urlList.length} URL → ${r.status}`);
+  } catch (err) {
+    console.log('IndexNow gabim:', err?.message || err);
+  }
+}
+setTimeout(indexNowTick, 60_000);
+setInterval(indexNowTick, 20 * 60_000);
+
 server.listen(PORT, () => console.log(`Ku Dalim Sonte në portën ${PORT}`));
