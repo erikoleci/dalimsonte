@@ -86,6 +86,8 @@ export default async function handler(req, res) {
   }
   for (const [a, list] of byArtist) if (list.length >= 2 || head.has(a)) add(`/artist/${a}`, maxDay(list.map(mod)));
 
+  // Faqja e natës së Vitit të Ri: vetëm deri në mëngjesin e 1 janarit.
+  if (today <= '2027-01-01') add('/31-dhjetor', maxDay(events.filter((e) => e.date === '2026-12-31').map(mod)));
   for (const p of STATIC) add(p);
 
   const body =

@@ -197,6 +197,10 @@ function metaFor(pathname) {
   if ((m = /^(\/en)?\/event\/([^/]+)$/.exec(clean))) {
     return { eventSlug: m[2], lang: m[1] ? 'en' : 'sq' };
   }
+  if (clean === '/31-dhjetor') {
+    return { path: clean, nye: true, title: 'Ku dalim 31 dhjetor 2026? Të gjitha festat e Vitit të Ri në Shqipëri | Ku Dalim Sonte?',
+      description: 'Të gjitha festat e natës së Vitit të Ri në Tiranë, Durrës, Vlorë, Korçë, Shkodër e më shumë: artistët, ora, çmimi dhe rezervimi në WhatsApp.' };
+  }
   if (clean === '/kuiz') {
     return { path: clean, block: QUIZ_BLOCK, title: 'Çfarë tipi nate je? Kuizi i natës | Ku Dalim Sonte?',
       description: '5 pyetje dhe mëson çfarë tipi nate je: Techno i Bllokut, Mbreti i Tavolinës VIP, Shpirt Live… pastaj eventet e sotme që të përshtaten.' };
@@ -559,6 +563,18 @@ async function pageHtml(pathname, eventId) {
         ...(pick('instagram') ? { sameAs: [`https://www.instagram.com/${String(pick('instagram')).replace(/^@/, '')}/`] } : {}),
       }));
     }
+  }
+  if (meta.nye) {
+    const rows = (await allEvents()).filter((e) => e.date === '2026-12-31').sort((a, b) => a.city.localeCompare(b.city) || String(a.time || '99').localeCompare(String(b.time || '99')));
+    const byCity = new Map();
+    for (const e of rows) byCity.set(e.city, [...(byCity.get(e.city) || []), e]);
+    const sections = [...byCity.entries()].sort((a, b) => b[1].length - a[1].length).map(([c, list]) =>
+      `<h2>31 dhjetor në ${esc(c)} (${list.length})</h2><ul>${list.map((e) => `<li><a href="${eventPath(e)}">${esc(e.name)}</a> — ${venueLink(e.venue)}${e.time ? ' · ' + esc(String(e.time).slice(0, 5)) : ''}${e.artists ? ' · ' + artistLinks(e.artists) : ''}${e.price ? ' · ' + esc(e.price) : ''}</li>`).join('')}</ul>`).join('');
+    meta.block = `<main style="${BLOCK_STYLE}"><h1>Ku dalim 31 dhjetor 2026? Festat e Vitit të Ri në Shqipëri</h1>
+<p>${rows.length} festa në ${byCity.size} qytete, të publikuara nga lokalet: artistët, ora, çmimi dhe rezervimi me një mesazh në WhatsApp.</p>${sections}
+<p><a href="/">Eventet sonte</a> · <a href="/kuiz">Kuizi: çfarë tipi nate je?</a></p></main>`;
+    if (rows.length) addHead(eventsJsonLd(rows));
+    addHead(ld(breadcrumbLd([['Ku Dalim Sonte?', '/'], ['31 dhjetor', '/31-dhjetor']])));
   }
   if (meta.block) h = h.replace('<div id="root"></div>', () => `<div id="root">${meta.block}</div>`);
   if (meta.events) {

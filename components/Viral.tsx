@@ -268,7 +268,13 @@ export const WrappedPage: React.FC<{ events: AppEvent[]; onHome: () => void; not
 
 // Shirit në faqen kryesore
 export const ViralStrip: React.FC<{ onVote: () => void }> = ({ onVote }) => (
-  <div className="mt-6 grid max-w-xl grid-cols-3 gap-2 animate-fade-in-up [animation-delay:200ms]">
+  <>
+  {Date.now() < Date.parse('2027-01-01T06:00:00+01:00') && (
+    <a href="/31-dhjetor" className="mt-6 flex max-w-xl items-center justify-between gap-3 rounded-2xl border border-amber-300/40 bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-violet-500/20 px-4 py-3 font-bold text-white transition hover:brightness-125 active:scale-[0.98] animate-fade-in-up">
+      <span>🎆 Ku dalim 31 dhjetor? Të gjitha festat</span><span aria-hidden>→</span>
+    </a>
+  )}
+  <div className="mt-3 grid max-w-xl grid-cols-3 gap-2 animate-fade-in-up [animation-delay:200ms]">
     {[
       { href: '/kuiz', e: '🧠', t: 'Çfarë tipi nate je?' },
       { href: '/wrapped', e: '🎁', t: 'Wrapped 2026' },
@@ -276,9 +282,10 @@ export const ViralStrip: React.FC<{ onVote: () => void }> = ({ onVote }) => (
     ].map((x) => {
       const cls = 'flex flex-col items-start gap-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-left text-sm font-bold text-white backdrop-blur transition hover:bg-white/10 active:scale-95';
       const inner = (<><span className="text-2xl">{x.e}</span><span className="leading-tight">{x.t}</span></>);
-      return x.href ? <a key={x.t} href={x.href} className={cls}>{inner}</a> : <button key={x.t} onClick={onVote} className={cls}>{inner}</button>;
+      return x.href ? <a key={x.t} href={x.href} className={cls}>{inner}</a> : <button key={x.t} onClick={() => onVote()} className={cls}>{inner}</button>;
     })}
   </div>
+  </>
 );
 
 // ---------------------------------------------------------------------------
