@@ -113,7 +113,7 @@ async function uploadImage(req, res, name) {
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const ext = name.split('.').pop();
   if (!IMG_TYPES[type] || !IMG_TYPES[type].includes(ext)) return res.status(415).json({ error: 'Lejohen vetëm foto JPG, PNG, WEBP' });
-  const { allowed } = await rateLimit(`upload:${getClientIp(req)}`, { windowMs: 10 * 60 * 1000, max: 30 });
+  const { allowed } = await rateLimit(`upload:${getClientIp(req)}`, { windowMs: 10 * 60 * 1000, max: 300 });
   if (!allowed) return res.status(429).json({ error: 'Shumë ngarkime. Provo pas pak.' });
   let buf;
   try { buf = await readBody(req, MAX_UPLOAD); } catch (e) { res.setHeader('Connection', 'close'); return res.status(e.code === 413 ? 413 : 400).json({ error: 'Foto shumë e madhe (max 5 MB)' }); }

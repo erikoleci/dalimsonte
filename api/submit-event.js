@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   const imported = await hasImportToken(req).catch(() => false);
   if (imported) {
     if (!(await enforceRateLimit(req, res, { windowMs: 60 * 60 * 1000, max: 120, bucket: 'import-event' }))) return;
-  } else if (!(await enforceRateLimit(req, res, { windowMs: 60 * 60 * 1000, max: 5, bucket: 'submit-event' }))) return;
+  } else if (!(await enforceRateLimit(req, res, { windowMs: 60 * 60 * 1000, max: 200, bucket: 'submit-event' }))) return;
 
   try {
     const { event = {}, captchaToken, acceptedTerms, honeypot } = req.body || {};
