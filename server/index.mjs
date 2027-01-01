@@ -405,13 +405,22 @@ function entityMeta(kind, name, rows) {
   const address = isVenue ? pick('address') : '';
   const phone = isVenue ? pick('phone') : '';
   const insta = isVenue ? String(pick('instagram')).replace(/^@/, '') : '';
+  const cityTxt = city && !display.toLowerCase().includes(city.toLowerCase()) ? ' ' + city : '';
+  const n = upcoming.length;
+  const shortWhen = (e) => fmtWhen(e).replace(/ · .*/, '');
+  // Titujt ndjekin atë që kërkojnë njerëzit ("colony club", "xhensila myrtezaj"): emri + çfarë ka radhës.
   const title = isVenue
-    ? `${display}${city && !display.toLowerCase().includes(city.toLowerCase()) ? ' ' + city : ''} — evente sonte, program & rezervime | Ku Dalim Sonte?`
-    : `${display} — koncerte ${year}, data & ku këndon | Ku Dalim Sonte?`;
+    ? (n
+      ? `${display}${cityTxt}: ${n === 1 ? 'eventi i radhës ' + shortWhen(next) : n + ' evente të ardhshme'} · program & rezervime`
+      : `${display}${cityTxt} — programi i eventeve ${year}, çmime & rezervime`)
+    : (next
+      ? `${display} — koncerti i radhës: ${shortWhen(next)}, ${next.venue}${next.city && !String(next.venue).includes(next.city) ? ' ' + next.city : ''}`
+      : `${display} — koncerte ${year}, data & ku këndon`);
   const nextTxt = next ? `${next.name}, ${fmtWhen(next)}${isVenue ? '' : ' te ' + next.venue + ', ' + next.city}` : '';
+  const priceTxt = next?.price && /\d|falas/i.test(next.price) ? ` Çmimi: ${next.price}.` : '';
   const description = isVenue
-    ? (next ? `Eventi i radhës te ${display}: ${nextTxt}. ` : `Eventet te ${display}${city ? ' në ' + city : ''}. `) + 'Programi, oraret, çmimet dhe rezervim me një mesazh në WhatsApp.'
-    : (next ? `${display} këndon: ${nextTxt}. ` : `Koncertet dhe eventet e ${display} në Shqipëri. `) + 'Të gjitha datat, lokalet dhe rezervimi në WhatsApp.';
+    ? (next ? `${n > 1 ? n + ' evente te ' + display + '. I radhës' : 'Eventi i radhës te ' + display}: ${nextTxt}.${priceTxt} ` : `Të gjitha eventet te ${display}${city ? ' në ' + city : ''}. `) + 'Orari, artistët dhe rezervim me një mesazh në WhatsApp.'
+    : (next ? `${display} live: ${nextTxt}.${priceTxt} ` : `Koncertet dhe eventet e ${display} në Shqipëri. `) + 'Të gjitha datat, lokalet dhe rezervimi në WhatsApp.';
   const li = (e) => `<li><a href="${eventPath(e)}">${esc(e.name)}</a> — ${isVenue ? esc(fmtWhen(e, true)) + (e.artists ? ' · ' + artistLinks(e.artists) : '') : venueLink(e.venue) + ', ' + esc(e.city) + ' · ' + esc(fmtWhen(e, true))}${e.price ? ' · ' + esc(e.price) : ''}</li>`;
   const info = isVenue
     ? [address && `Adresa: ${esc(address)}${city ? ', ' + esc(city) : ''}`, phone && `Rezervime: <a href="tel:${esc(String(phone).replace(/\s+/g, ''))}">${esc(phone)}</a>`, insta && `Instagram: <a href="https://www.instagram.com/${encodeURIComponent(insta)}/" rel="nofollow">@${esc(insta)}</a>`].filter(Boolean).map((t) => `<p>${t}</p>`).join('')
