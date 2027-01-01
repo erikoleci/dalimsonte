@@ -157,6 +157,22 @@ export const LocationPicker: React.FC<PickerProps> = ({ city, lat, lng, onChange
     };
   }, []);
 
+  // Kur lokacioni vjen nga jashtë (p.sh. lokal i njohur), vendos pinin dhe shko aty.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || typeof lat !== 'number' || typeof lng !== 'number') return;
+    const cur = markerRef.current?.getLatLng();
+    if (cur && Math.abs(cur.lat - lat) < 1e-7 && Math.abs(cur.lng - lng) < 1e-7) return;
+    if (!markerRef.current) {
+      markerRef.current = L.marker([lat, lng], { icon: simplePin(), draggable: true }).addTo(map);
+      markerRef.current.on('dragend', () => {
+        const p = markerRef.current!.getLatLng();
+        onChangeRef.current(p.lat, p.lng);
+      });
+    } else markerRef.current.setLatLng([lat, lng]);
+    map.setView([lat, lng], 17);
+  }, [lat, lng]);
+
   // When the city changes and no pin is set yet, move the map there.
   useEffect(() => {
     if (markerRef.current || !mapRef.current) return;

@@ -2,7 +2,9 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import { ADMIN_CONTACT, CATEGORIES, CITIES, LIMITS } from '../shared/constants.js';
 import { useI18n } from '../lib/i18n';
 import { tonightYMD } from '../lib/dates';
-import { db, uploadEventImages } from '../services/supabase';
+import { db, uploadEventImages, type KnownVenue } from '../services/supabase';
+import { venueSlug } from '../shared/slug.js';
+import { VENUE_COORDS } from '../shared/venue-coords.js';
 import { Icon, Turnstile } from './ui';
 
 const LocationPicker = lazy(() => import('./Maps').then((m) => ({ default: m.LocationPicker })));
@@ -45,6 +47,59 @@ export const VenueForm: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [step]);
+
+  // Lokalet e njohura: kur shkruan emrin e një lokali që ka pasur evente, plotësohet vetë lokacioni.
+  const [known, setKnown] = useState<Map<string, KnownVenue>>(new Map());
+  const [autoFilled, setAutoFilled] = useState('');
+  useEffect(() => {
+    let alive = true;
+    db.getKnownVenues()
+      .then((rows) => {
+        if (!alive) return;
+        const m = new Map<string, KnownVenue>();
+        for (const r of rows) {
+          const k = venueSlug(r.venue || '');
+          if (!k) continue;
+          const prev = m.get(k);
+          if (!prev) m.set(k, { ...r });
+          else {
+            // Mbush boshllëqet nga eventet më të vjetra të të njëjtit lokal.
+            if (typeof prev.lat !== 'number' && typeof r.lat === 'number') { prev.lat = r.lat; prev.lng = r.lng; }
+            if (!prev.address && r.address) prev.address = r.address;
+            if (!prev.instagram && r.instagram) prev.instagram = r.instagram;
+            if (!prev.phone && r.phone) prev.phone = r.phone;
+          }
+        }
+        // Lokalet pa pin në databazë marrin koordinatat nga OpenStreetMap (nëse i kemi).
+        for (const [name, c] of Object.entries(VENUE_COORDS) as [string, { city: string; lat: number; lng: number }][]) {
+          const k = venueSlug(name);
+          const prev = m.get(k);
+          if (!prev) m.set(k, { venue: name, city: c.city, lat: c.lat, lng: c.lng });
+          else if (typeof prev.lat !== 'number') { prev.lat = c.lat; prev.lng = c.lng; }
+        }
+        setKnown(m);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const venueNames = useMemo(() => [...known.values()].map((v) => v.venue).sort((a, b) => a.localeCompare(b)), [known]);
+
+  const onVenue = (value: string) => {
+    const hit = known.get(venueSlug(value));
+    setForm((f) => {
+      const next = { ...f, venue: value };
+      if (!hit) return next;
+      if (hit.city && (CITIES as readonly string[]).includes(hit.city)) next.city = hit.city;
+      if (typeof hit.lat === 'number' && typeof hit.lng === 'number' && (typeof f.lat !== 'number' || autoFilled)) {
+        next.lat = hit.lat; next.lng = hit.lng;
+      }
+      if (hit.address && (!f.address || autoFilled)) next.address = hit.address;
+      if (hit.instagram && !f.instagram) next.instagram = hit.instagram.replace(/^@/, '');
+      if (hit.phone && !f.phone) next.phone = hit.phone;
+      return next;
+    });
+    setAutoFilled(hit ? hit.venue : '');
+  };
 
   const set = <K extends keyof ReturnType<typeof emptyForm>>(k: K, v: ReturnType<typeof emptyForm>[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -150,7 +205,10 @@ export const VenueForm: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label={`${t('venue.venueName')} *`}>
-            <input className="field" maxLength={LIMITS.venue} value={form.venue} onChange={(e) => set('venue', e.target.value)} placeholder="Rooftop Tirana" required />
+            <input className="field" list="kd-known-venues" autoComplete="off" maxLength={LIMITS.venue} value={form.venue} onChange={(e) => onVenue(e.target.value)} placeholder="Rooftop Tirana" required />
+            <datalist id="kd-known-venues">
+              {venueNames.map((n) => <option key={n} value={n} />)}
+            </datalist>
           </Field>
           <Field label={`${t('venue.eventName')} *`}>
             <input className="field" maxLength={LIMITS.name} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Saturday Night Fever" required />
@@ -180,6 +238,11 @@ export const VenueForm: React.FC<{ onCancel: () => void }> = ({ onCancel }) => {
         </div>
 
         <Field label={`📍 ${t('map.pickTitle')}`}>
+          {autoFilled && typeof form.lat === 'number' && (
+            <p className="mb-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-300">
+              ✅ {lang === 'sq' ? `Lokacioni i „${autoFilled}" u vendos automatikisht. Mund ta lëvizësh pinin nëse duhet.` : `Location for "${autoFilled}" was filled in automatically. You can move the pin if needed.`}
+            </p>
+          )}
           <Suspense fallback={<div className="skeleton h-64 rounded-2xl md:h-72" />}>
             <LocationPicker city={form.city} lat={form.lat} lng={form.lng} onChange={(lat, lng) => setForm((f) => ({ ...f, lat, lng }))} />
           </Suspense>

@@ -96,7 +96,19 @@ export async function uploadEventImages(files: File[]): Promise<string[]> {
 // ---------------------------------------------------------------------------
 // Public data
 // ---------------------------------------------------------------------------
+export type KnownVenue = { venue: string; city?: string; lat?: number; lng?: number; address?: string; instagram?: string; phone?: string };
+
 export const db = {
+  /** Lokalet që kanë pasur evente më parë (më i fundit fiton), për plotësim automatik të lokacionit. */
+  getKnownVenues: async (): Promise<KnownVenue[]> => {
+    const url =
+      `${SUPABASE_URL}/rest/v1/events?select=venue,city,lat,lng,address,instagram,phone` +
+      `&status=eq.approved&venue=not.is.null&order=created_at.desc&limit=2000`;
+    const res = await fetch(url, { headers: publicHeaders });
+    if (!res.ok) return [];
+    return ((await res.json()) || []) as KnownVenue[];
+  },
+
   /** Approved events from (roughly) yesterday onwards. */
   getEvents: async (fromDate: string): Promise<AppEvent[]> => {
     const url =
