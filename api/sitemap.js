@@ -68,6 +68,8 @@ export default async function handler(req, res) {
     add(`/en/${citySlug(c)}`, lm);
   }
   for (const e of upcoming) add(eventPath(e), mod(e), /^https:\/\//.test(e.image || '') ? { loc: e.image, title: e.name } : undefined);
+  // Versioni anglisht i eventeve (për turistët që kërkojnë në anglisht).
+  for (const e of upcoming) add(`/en${eventPath(e)}`, mod(e));
 
   const byVenue = new Map();
   for (const e of events) {

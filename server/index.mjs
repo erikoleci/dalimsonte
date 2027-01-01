@@ -186,13 +186,13 @@ function metaFor(pathname) {
   let m;
   // Anglisht për turistët: /en dhe /en/<qytet>, të lidhura me versionin shqip (hreflang).
   if (clean === '/en') {
-    return { path: '/en', alt: '', lang: 'en', events: {}, title: 'Things to do tonight in Albania: parties, concerts, clubs — Ku Dalim Sonte?',
-      description: 'Find parties, concerts and nightlife events in Tirana, Durrës, Vlorë, Sarandë, Ksamil and more. Reserve with one WhatsApp message.' };
+    return { path: '/en', alt: '', lang: 'en', events: {}, title: `What's on in Albania tonight & this week (${monthYearEn()}): nightlife, parties, concerts`,
+      description: 'Just landed in Albania? See tonight’s parties, live concerts, clubs and beach events in Tirana, Durrës, Vlorë, Sarandë, Ksamil and more — updated daily by the venues. Reserve with one WhatsApp message.' };
   }
   if (clean.startsWith('/en/') && (m = CITY_RE.exec(clean.slice(3)))) {
     const city = CITY_BY_SLUG[m[1]] || m[1];
-    return { path: `/en/${m[1]}`, alt: `/${m[1]}`, lang: 'en', events: { city }, title: `Things to do tonight in ${city}: parties & events — Ku Dalim Sonte?`,
-      description: `Nightlife in ${city}, Albania: parties, concerts and DJ events posted by venues. Reserve with one WhatsApp message.` };
+    return { path: `/en/${m[1]}`, alt: `/${m[1]}`, lang: 'en', events: { city }, title: `${cityEn(city)} nightlife tonight & this week (${monthYearEn()}): clubs, parties, live music`,
+      description: `Things to do at night in ${cityEn(city)}, Albania: tonight’s parties, concerts, DJs and bars, posted daily by the venues themselves. Dates, times, prices and WhatsApp reservations in English.` };
   }
   if ((m = /^(\/en)?\/event\/([^/]+)$/.exec(clean))) {
     return { eventSlug: m[2], lang: m[1] ? 'en' : 'sq' };
@@ -309,10 +309,31 @@ async function eventByKey(key) {
   }
 }
 const todayYMD = () => new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
+const MONTHS_EN_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Emrat që përdorin turistët në Google ("Tirana nightlife", "Saranda").
+const CITY_EN = { 'Tiranë': 'Tirana', 'Durrës': 'Durres', 'Vlorë': 'Vlora', 'Sarandë': 'Saranda', 'Korçë': 'Korca', 'Shkodër': 'Shkoder', 'Himarë': 'Himara', 'Dhërmi': 'Dhermi', 'Shëngjin': 'Shengjin', 'Berat': 'Berat', 'Elbasan': 'Elbasan', 'Fier': 'Fier', 'Ksamil': 'Ksamil', 'Pogradec': 'Pogradec' };
+const cityEn = (c) => CITY_EN[c] || c;
+function monthYearEn() {
+  const d = new Date(Date.now() + 3600_000);
+  return `${MONTHS_EN_LONG[d.getUTCMonth()].slice(0, 3)} ${d.getUTCFullYear()}`;
+}
+function dateEn(ymd) {
+  const [y, mo, d] = String(ymd).split('-').map(Number);
+  const wd = WEEKDAYS_EN[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
+  return `${wd} ${d} ${MONTHS_EN_LONG[mo - 1] || ''} ${y}`;
+}
+// Çmimet i përkthejmë vetëm kur janë të qarta (falas / shifër); pjesën tjetër e lëmë jashtë.
+function priceEn(p) {
+  if (!p) return '';
+  if (/falas|free/i.test(p)) return 'Free entry';
+  return /\d/.test(p) ? String(p).replace(/lek[ëe]?/gi, 'ALL').replace(/\bL\b/g, 'ALL').replace(/hyrja/i, 'Entry').replace(/bileta/i, 'Tickets').replace(/\/person/i, '/person') : '';
+}
 const MONTHS_LONG = ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor'];
 const daysAgo = (ymd) => Math.floor((Date.parse(todayYMD()) - Date.parse(ymd)) / 86400_000);
 // Faqja e eventit: canonical /event/<slug>, titull me qytet e datë, foto e posterit për ndarjet.
-function eventMeta(e) {
+function eventMeta(e, en = false) {
+  if (en) return eventMetaEn(e);
   const [y, mo, d] = String(e.date).split('-');
   const dateTxt = `${Number(d)} ${MONTHS_LONG[Number(mo) - 1] || ''} ${y}`;
   const when = [dateTxt, e.time && String(e.time).slice(0, 5), e.price].filter(Boolean).join(' · ');
@@ -321,8 +342,27 @@ function eventMeta(e) {
   const desc = String(e.description || '').replace(/\s+/g, ' ').trim();
   return {
     path: eventPath(e),
+    alt: eventPath(e),
     title: `${e.name} – ${venuePart} · ${dateTxt} | Ku Dalim Sonte?`,
     description: `${past ? 'Ka përfunduar · ' : ''}${e.venue}, ${e.city} · ${when}.${desc ? ' ' + desc.slice(0, 120) : ''}${past ? "" : " Rezervo në WhatsApp."}`.slice(0, 300),
+    image: (/^https:\/\//.test(e.image || '') && e.image) || (e.gallery_urls || []).find((u) => /^https:\/\//.test(u)) || '',
+    noindex: past && daysAgo(e.date) > 60,
+    event: e,
+  };
+}
+function eventMetaEn(e) {
+  const past = e.date < todayYMD();
+  const when = dateEn(e.date);
+  const time = e.time ? String(e.time).slice(0, 5) : '';
+  const venuePart = e.name.toLowerCase().includes(String(e.venue || '').toLowerCase()) ? e.city : `${e.venue}, ${e.city}`;
+  const pe = priceEn(e.price);
+  const lineup = e.artists ? ` Line-up: ${splitArtists(e.artists).join(', ')}.` : '';
+  return {
+    path: `/en${eventPath(e)}`,
+    alt: eventPath(e),
+    lang: 'en',
+    title: `${e.name} – ${venuePart.replace(e.city, cityEn(e.city))}, Albania · ${when} | Ku Dalim Sonte?`,
+    description: `${past ? 'This event has ended · ' : ''}${e.venue}, ${cityEn(e.city)}, Albania · ${when}${time ? ' at ' + time : ''}${pe ? ' · ' + pe : ''}.${lineup}${past ? '' : ' See the poster, map and reserve with one WhatsApp message.'}`.slice(0, 300),
     image: (/^https:\/\//.test(e.image || '') && e.image) || (e.gallery_urls || []).find((u) => /^https:\/\//.test(u)) || '',
     noindex: past && daysAgo(e.date) > 60,
     event: e,
@@ -337,7 +377,8 @@ function breadcrumbLd(items) {
 function citySlugOf(city) {
   return Object.entries(CITY_BY_SLUG).find(([, c]) => c === city)?.[0] || '';
 }
-function eventBlock(e, related) {
+function eventBlock(e, related, en = false) {
+  if (en) return eventBlockEn(e, related);
   const [y, mo, d] = String(e.date).split('-');
   const when = [`${Number(d)} ${MONTHS_LONG[Number(mo) - 1] || ''} ${y}`, e.time && String(e.time).slice(0, 5)].filter(Boolean).join(' · ');
   const line = (t) => (t ? `<p>${esc(t)}</p>` : '');
@@ -356,6 +397,24 @@ ${rel}
 </main>`;
 }
 
+function eventBlockEn(e, related) {
+  const past = e.date < todayYMD();
+  const cs = citySlugOf(e.city);
+  const when = [dateEn(e.date), e.time && String(e.time).slice(0, 5)].filter(Boolean).join(' · ');
+  const pe = priceEn(e.price);
+  const rel = related.length
+    ? `<h2>${past ? 'Upcoming events' : 'More events'}${e.city ? ' in ' + esc(e.city) : ''}</h2><ul>${related.map((r) => `<li><a href="/en${eventPath(r)}">${esc(r.name)}</a> — ${venueLink(r.venue)} · ${esc(dateEn(r.date))}${r.time ? ' · ' + esc(String(r.time).slice(0, 5)) : ''}</li>`).join('')}</ul>`
+    : '';
+  return `<main style="max-width:860px;margin:0 auto;padding:96px 20px;color:#ddd;font-family:system-ui,sans-serif">
+<nav><a href="/en">Ku Dalim Sonte? (EN)</a>${cs ? ` › <a href="/en/${cs}">${esc(e.city)}</a>` : ''}${e.venue ? ` › ${venueLink(e.venue)}` : ''}</nav>
+${past ? '<p><strong>This event has ended.</strong></p>' : ''}
+<h1>${esc(e.name)}</h1>
+<p>${venueLink(e.venue)}, ${esc(e.city)}, Albania · ${esc(when)}</p>${e.address ? `<p>Address: ${esc(e.address)}</p>` : ''}${e.artists ? `<p>Line-up: ${artistLinks(e.artists)}</p>` : ''}${pe ? `<p>${esc(pe)}</p>` : ''}
+<p>Reserve a table or ask the venue with one WhatsApp message from this page. <a href="${eventPath(e)}">Shqip</a></p>
+${rel}
+<p>${cs ? `<a href="/en/${cs}">${esc(e.city)} nightlife tonight</a> · ` : ''}<a href="/en">All events in Albania</a> · <a href="/guide/tirana.html">Tirana nightlife guide</a></p>
+</main>`;
+}
 // Faqet e lokaleve dhe artistëve: eventet e vërteta (të ardhshme + të kaluara) direkt në HTML,
 // që Google t'i lexojë pa JavaScript. Njerëzit i kërkojnë kryesisht me emrin e lokalit/artistit.
 let ALL_CACHE = { t: 0, rows: [] };
@@ -475,8 +534,9 @@ async function pageHtml(pathname, eventId) {
     const e = await eventByKey(eventKeyFromSlug(meta.eventSlug));
     if (!e) return notFoundPage();
     const want = eventPath(e);
-    if (`/event/${meta.eventSlug}` !== want) return { status: 301, location: want };
-    meta = eventMeta(e);
+    const isEn = meta.lang === 'en';
+    if (`/event/${meta.eventSlug}` !== want) return { status: 301, location: (isEn ? '/en' : '') + want };
+    meta = eventMeta(e, isEn);
     const up = (await upcomingEvents(e.city)).filter((r) => r.id !== e.id);
     related = [...up.filter((r) => r.venue === e.venue), ...up.filter((r) => r.venue !== e.venue)].slice(0, 6);
   }
@@ -533,7 +593,7 @@ async function pageHtml(pathname, eventId) {
     h = setTagContent(h, /<meta property="og:type" content="[^"]*"\s*\/?>/, '<meta property="og:type" content="article" />');
     const cs = citySlugOf(e.city);
     const crumbs = [['Ku Dalim Sonte?', '/'], ...(cs ? [[e.city, `/${cs}`]] : []), ...(e.venue ? [[e.venue, `/lokali/${venueSlug(e.venue)}`]] : []), [e.name, eventPath(e)]];
-    h = h.replace('<div id="root"></div>', () => `<div id="root">${eventBlock(e, related)}</div>`);
+    h = h.replace('<div id="root"></div>', () => `<div id="root">${eventBlock(e, related, meta.lang === "en")}</div>`);
     addHead(ld(eventSchema(e, SITE)).replace('<script ', '<script id="ld-event" '));
     addHead(ld(breadcrumbLd(crumbs)));
   }
